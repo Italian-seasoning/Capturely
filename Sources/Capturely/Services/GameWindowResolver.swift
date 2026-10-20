@@ -32,11 +32,12 @@ struct GameWindowResolver {
         case .gameWindow:
             guard let window = try await resolveWindow(for: match) else { return nil }
             let filter = SCContentFilter(desktopIndependentWindow: window.window)
+            let dimensions = Self.pixelDimensions(contentRect: filter.contentRect, pointPixelScale: filter.pointPixelScale)
             return ResolvedCaptureSource(
                 filter: filter,
                 title: window.title,
-                width: Int(filter.contentRect.width * CGFloat(filter.pointPixelScale)),
-                height: Int(filter.contentRect.height * CGFloat(filter.pointPixelScale)),
+                width: dimensions.width,
+                height: dimensions.height,
                 isWindowLocked: true
             )
         }
@@ -82,11 +83,13 @@ struct GameWindowResolver {
             application.processID == ProcessInfo.processInfo.processIdentifier || application.bundleIdentifier == "app.italianseasoning.FrameBar"
         }
 
+        let filter = SCContentFilter(display: display, excludingApplications: excludedApplications, exceptingWindows: [])
+        let dimensions = Self.pixelDimensions(contentRect: filter.contentRect, pointPixelScale: filter.pointPixelScale)
         return ResolvedCaptureSource(
-            filter: SCContentFilter(display: display, excludingApplications: excludedApplications, exceptingWindows: []),
-            title: displayTitle(for: display, fallback: match.game.displayName),
-            width: display.width,
-            height: display.height,
+            filter: filter,
+            title: "\(match.game.displayName) screen · \(dimensions.width)x\(dimensions.height)",
+            width: dimensions.width,
+            height: dimensions.height,
             isWindowLocked: !matchingWindows.isEmpty
         )
     }
@@ -110,8 +113,11 @@ struct GameWindowResolver {
         return displays.first { $0.displayID == displayID }
     }
 
-    private func displayTitle(for display: SCDisplay, fallback: String) -> String {
-        "\(fallback) screen · \(display.width)x\(display.height)"
+    nonisolated static func pixelDimensions(contentRect: CGRect, pointPixelScale: Float) -> (width: Int, height: Int) {
+        (
+            width: Int(contentRect.width * CGFloat(pointPixelScale)),
+            height: Int(contentRect.height * CGFloat(pointPixelScale))
+        )
     }
 
     nonisolated static func displayIDContainingLargestWindow(

@@ -203,7 +203,7 @@ struct ReplayComposer: ReplayComposing {
             throw ReplayComposerError.exportFailed("\(originalError.localizedDescription); ffmpeg fallback unavailable")
         }
 
-        let validSegments = segments.filter { Self.isUsableOutput($0.url) }
+        let validSegments = segments.filter { $0.durationSeconds.isFinite && $0.durationSeconds > 0 && Self.isUsableOutput($0.url) }
         guard !validSegments.isEmpty else {
             throw ReplayComposerError.exportFailed("\(originalError.localizedDescription); no usable ffmpeg input segments")
         }
@@ -215,7 +215,7 @@ struct ReplayComposer: ReplayComposing {
 
         let concatFile = temporaryDirectory.appendingPathComponent("segments.txt")
         let concatBody = validSegments
-            .map { "file '\(Self.ffmpegEscapedPath($0.url.path))'" }
+            .map { "file '\(Self.ffmpegEscapedPath($0.url.path))'\nduration \(String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), $0.durationSeconds))" }
             .joined(separator: "\n")
         try concatBody.write(to: concatFile, atomically: true, encoding: .utf8)
 
@@ -227,14 +227,13 @@ struct ReplayComposer: ReplayComposing {
         var arguments = [
             "-nostdin", "-hide_banner", "-loglevel", "error",
             "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1",
-            "-y",
-            "-f", "concat",
-            "-safe", "0",
-            "-i", concatFile.path
+            "-y"
         ]
+        // Input seeking retains decoder preroll; concat durations make seeking between segments possible.
         if leadingTrim > 0 {
             arguments += ["-ss", String(format: "%.3f", leadingTrim)]
         }
+        arguments += ["-f", "concat", "-safe", "0", "-i", concatFile.path]
         if requestedDuration > 0 {
             arguments += ["-t", String(format: "%.3f", requestedDuration)]
         }

@@ -49,6 +49,7 @@ final class ReplaySegmentWriter: @unchecked Sendable {
     private let segmentDurationSeconds: TimeInterval
     private let fileManager: FileManager
     private let processingQueue: DispatchQueue
+    var sampleHandlerQueue: DispatchQueue { processingQueue }
     private var activeSegment: ActiveReplaySegment?
     // The previous segment stays open briefly after rollover so late audio still lands before its exact end time.
     private var closingSegment: ActiveReplaySegment?
@@ -228,21 +229,24 @@ final class ReplaySegmentWriter: @unchecked Sendable {
         guard sampleBuffer.isValid else { return }
         nonisolated(unsafe) let sampleBuffer = sampleBuffer
 
-        // ScreenCaptureKit owns the bounded queue. Do not retain unbounded pixel
-        // buffers in a second asynchronous queue when the encoder falls behind.
         processingQueue.sync { [weak self] in
-            guard let self else { return }
-            switch type {
-            case .screen:
-                self.appendVideo(sampleBuffer)
-            case .audio:
-                self.appendAudioOnQueue(sampleBuffer, sourceID: audioSources.first(where: { $0.kind == .system })?.id ?? "system")
-            case .microphone:
-                guard let sourceID = audioSources.first(where: { $0.kind == .microphone })?.id else { return }
-                self.appendAudioOnQueue(sampleBuffer, sourceID: sourceID)
-            @unknown default:
-                return
-            }
+            self?.appendOnCaptureQueue(sampleBuffer: sampleBuffer, type: type)
+        }
+    }
+
+    func appendOnCaptureQueue(sampleBuffer: CMSampleBuffer, type: SCStreamOutputType) {
+        dispatchPrecondition(condition: .onQueue(processingQueue))
+        guard sampleBuffer.isValid else { return }
+        switch type {
+        case .screen:
+            appendVideo(sampleBuffer)
+        case .audio:
+            appendAudioOnQueue(sampleBuffer, sourceID: audioSources.first(where: { $0.kind == .system })?.id ?? "system")
+        case .microphone:
+            guard let sourceID = audioSources.first(where: { $0.kind == .microphone })?.id else { return }
+            appendAudioOnQueue(sampleBuffer, sourceID: sourceID)
+        @unknown default:
+            return
         }
     }
 
@@ -333,8 +337,7 @@ final class ReplaySegmentWriter: @unchecked Sendable {
         }
 
         let sourceTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        guard sourceTime.isValid else { return }
-        updateVideoSampleTimestampIfNeeded()
+        guard sourceTime.isNumeric else { return }
         if !hasReportedFirstVideoSample {
             hasReportedFirstVideoSample = true
             onDiagnosticEvent?(CaptureDiagnosticEvent(kind: .firstVideoSampleReceived, message: "First video sample received"))
@@ -661,8 +664,8 @@ final class ReplaySegmentWriter: @unchecked Sendable {
         guard let attachments = CMSampleBufferGetSampleAttachmentsArray(
             sampleBuffer,
             createIfNecessary: false
-        ) as? [[SCStreamFrameInfo: Any]],
-              let statusRawValue = attachments.first?[.status] as? Int,
+        ) as? [NSDictionary],
+              let statusRawValue = attachments.first?[SCStreamFrameInfo.status.rawValue] as? Int,
               let status = SCFrameStatus(rawValue: statusRawValue) else {
             return true
         }

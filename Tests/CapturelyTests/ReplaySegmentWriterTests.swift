@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import ScreenCaptureKit
 import Testing
 @testable import Capturely
 
@@ -178,6 +179,39 @@ import Testing
     #expect(properties[AVVideoMaxKeyFrameIntervalKey] as? Int == CapturePreset.balanced.maximumFramesPerSecond * 2)
     #expect(properties[AVVideoAllowFrameReorderingKey] as? Bool == false)
     #expect(properties[AVVideoAverageBitRateKey] as? Int == CapturePreset.balanced.videoBitrate)
+}
+
+@Test func replayWriterAcceptsStreamSamplesOnItsCaptureQueue() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let writer = ReplaySegmentWriter(directory: directory, maximumDurationSeconds: 60)
+    try writer.startRecording(preset: .balanced)
+    let video = syntheticVideoSample(at: .zero)
+    let audio = syntheticAudioSample(startFrame: 0, frames: 1_024)
+    writer.sampleHandlerQueue.sync {
+        writer.appendOnCaptureQueue(sampleBuffer: video, type: .screen)
+        writer.appendOnCaptureQueue(sampleBuffer: audio, type: .audio)
+    }
+    #expect(writer.healthMetrics.performance.videoSamplesAppended == 1)
+    #expect(writer.healthMetrics.performance.audioSamplesAppended == 1)
+    await writer.stopRecording()
+}
+
+@Test func replayWriterEncodesCompleteFramesAndSkipsIdleFrames() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let writer = ReplaySegmentWriter(directory: directory, maximumDurationSeconds: 60)
+    try writer.startRecording(preset: .balanced)
+    for (index, status) in [SCFrameStatus.complete, .idle].enumerated() {
+        let sample = syntheticVideoSample(at: CMTime(value: Int64(index), timescale: 60))
+        let attachments = try #require(CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true) as? [NSMutableDictionary])
+        attachments[0][SCStreamFrameInfo.status.rawValue] = status.rawValue
+        writer.append(sampleBuffer: sample, type: .screen)
+    }
+    #expect(writer.healthMetrics.performance.videoSamplesReceived == 2)
+    #expect(writer.healthMetrics.performance.videoSamplesAppended == 1)
+    #expect(writer.healthMetrics.performance.incompleteVideoFramesDropped == 1)
+    await writer.stopRecording()
 }
 
 @Test func replaySegmentWriterSamplesAppendTimingInsteadOfEveryBuffer() {
