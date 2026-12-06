@@ -56,35 +56,35 @@ struct PerformancePanel: View {
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             HStack(spacing: 24) {
-                Text(String(format: "CAPTURE %.1f fps", backend.resourceUsage.captureFPS))
-                Text("ENCODER DROPS \(backend.health.performance.videoInputBackpressureDrops)")
-                Text(String(format: "BUFFER %.1fs", backend.health.currentBufferDurationSeconds))
+                Text(String(format: "Capture %.1f fps", backend.resourceUsage.captureFPS))
+                Text("Encoder drops \(backend.health.performance.videoInputBackpressureDrops)")
+                Text(String(format: "Buffer %.1fs", backend.health.currentBufferDurationSeconds))
                 Spacer(minLength: 0)
             }.padding(.top, 8)
             Text("CPU: 100% = one core. Memory: current app footprint. Helper processes are excluded. Updates every \(Int(backend.healthUpdateInterval))s; capture FPS may fall on static screens.")
-                .font(.caption2).foregroundStyle(CyberTheme.muted)
+                .font(CapType.caption).foregroundStyle(CyberTheme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
             HStack(spacing: 16) {
-                Text(backend.gameProcessSample.cpuPercent.map { String(format: "GAME CPU %.1f%%", $0) } ?? "GAME CPU —")
-                Text(backend.gameProcessSample.memoryBytes.map { String(format: "MEM %.0f MB", Double($0) / 1_000_000) } ?? "MEM —")
+                Text(backend.gameProcessSample.cpuPercent.map { String(format: "Game CPU %.1f%%", $0) } ?? "Game CPU —")
+                Text(backend.gameProcessSample.memoryBytes.map { String(format: "Memory %.0f MB", Double($0) / 1_000_000) } ?? "Memory —")
                 Text(backend.gameProcessSample.receivedBytesPerSecond.map { String(format: "↓ %.1f KB/s", $0 / 1000) } ?? "↓ —")
                 Text(backend.gameProcessSample.sentBytesPerSecond.map { String(format: "↑ %.1f KB/s", $0 / 1000) } ?? "↑ —")
                 Spacer(minLength: 0)
             }.padding(.top, 8)
             HStack {
-                Text(backend.gameProcessSample.status).font(.caption2)
+                Text(backend.gameProcessSample.status).font(CapType.caption)
                 Spacer()
                 Button("Reveal session log", action: backend.revealProcessLog).disabled(backend.gameProcessSample.logURL == nil)
             }.padding(.top, 4)
         } label: {
             HStack {
-                Label("PERFORMANCE", systemImage: "gauge.with.dots.needle.67percent")
+                Label("Performance", systemImage: "gauge.with.dots.needle.67percent")
                 Spacer()
                 Text(backend.resourceUsage.cpuPercent.map { String(format: "CPU %.1f%%", $0) } ?? "CPU —")
-                Text(backend.resourceUsage.memoryBytes.map { String(format: "MEM %.0f MB", Double($0) / 1_000_000) } ?? "MEM —")
+                Text(backend.resourceUsage.memoryBytes.map { String(format: "Memory %.0f MB", Double($0) / 1_000_000) } ?? "Memory —")
             }
         }
-        .font(.system(size: 10, weight: .medium, design: .monospaced))
+        .font(CapType.label.monospacedDigit())
         .tint(CyberTheme.red).foregroundStyle(CyberTheme.muted)
         .padding(12).background(CyberTheme.panel)
     }

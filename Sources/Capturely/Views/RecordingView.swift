@@ -71,77 +71,78 @@ struct RecordingView: View {
         ZStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("RECORDING")
-                            .font(.caption.monospaced().weight(.bold))
-                            .tracking(2)
-                            .foregroundStyle(CyberTheme.red)
-                        Text("Your next replay starts here.")
-                            .font(.system(size: 28, weight: .semibold))
-                            .tracking(-0.6)
-                    }
-                    Spacer()
-                }
-                CyberPanel(padding: 22, cut: 3, isHot: true) {
-                    VStack(alignment: .leading, spacing: 18) {
-                        HStack {
-                            Label("REPLAY BUFFER", systemImage: "arrow.counterclockwise")
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .tracking(1.2)
-                            Spacer()
-                            Text(status.isRecording ? "● LIVE" : "○ STANDBY")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(status.isRecording ? CyberTheme.coral : CyberTheme.muted)
-                        }
-                        HStack(alignment: .center, spacing: 24) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(status.isRecording ? "REPLAY ARMED" : "READY TO ROLL.")
-                                    .font(.system(size: 29, weight: .black)).fontWidth(.condensed)
-                                    .foregroundStyle(CyberTheme.red)
-                                    .padding(.bottom, 12)
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text(String(format: "%02d", displayedBufferSeconds))
-                                        .font(.system(size: 28, weight: .bold, design: .monospaced))
-                                        .fontWidth(.compressed)
-                                        .monospacedDigit()
-                                        .tracking(-1)
-                                        .foregroundStyle(CyberTheme.red)
-                                        .contentTransition(.numericText())
-                                    Text("SEC")
-                                        .font(.caption.monospaced().weight(.bold))
+                    Text("Your next replay starts here.")
+                        .font(CapType.display)
+                        .foregroundStyle(CyberTheme.text)
+
+                    CyberPanel(padding: 22, cut: 14, isHot: status.isRecording) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            HStack(spacing: 8) {
+                                Text("Replay buffer")
+                                    .font(CapType.headline)
+                                    .foregroundStyle(CyberTheme.text)
+                                Spacer()
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(status.isRecording ? CyberTheme.success : CyberTheme.dim)
+                                        .frame(width: 7, height: 7)
+                                    Text(status.isRecording ? "Live" : "Standby")
+                                        .font(CapType.label)
                                         .foregroundStyle(CyberTheme.muted)
                                 }
-                                Text("OF \(settings.replayDurationSeconds) SECONDS")
-                                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                    .tracking(1.6)
-                                    .foregroundStyle(CyberTheme.muted)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            heroControls
+                            HStack(alignment: .center, spacing: 24) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(status.isRecording ? "Replay armed" : "Ready to record")
+                                        .font(CapType.headline)
+                                        .foregroundStyle(CyberTheme.muted)
+                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        Text(String(format: "%02d", displayedBufferSeconds))
+                                            .font(CapType.number(56))
+                                            .foregroundStyle(CyberTheme.text)
+                                            .contentTransition(.numericText())
+                                            .modifier(CandyCane())
+                                        Text("sec")
+                                            .font(CapType.label)
+                                            .foregroundStyle(CyberTheme.muted)
+                                    }
+                                    Text("of \(settings.replayDurationSeconds) seconds")
+                                        .font(CapType.label)
+                                        .foregroundStyle(CyberTheme.muted)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                heroControls
+                            }
+                            ReplayTape(
+                                bufferedSeconds: Double(displayedBufferSeconds),
+                                capacitySeconds: settings.replayDurationSeconds,
+                                isLive: status.isRecording
+                            )
+                            heroStatus
                         }
-                        MeterBar(fraction: status.bufferFillFraction, tint: CyberTheme.red)
-                        heroStatus
                     }
-                }
 
-                Button {
+                    Button {
                         NotificationCenter.default.post(name: .capturelyOpenPageRequested, object: CapturelyPage.settings)
-                } label: {
-                    HStack(spacing: 20) {
-                        metric("PROFILE", value: activePreset.displayName, detail: activePreset.codec.rawValue.uppercased())
-                        metric("VIDEO", value: "\(activePreset.maximumHeight)p", detail: "\(activePreset.maximumFramesPerSecond) fps cap")
-                        metric("BITRATE", value: activePreset.bitrateDescription, detail: activePreset.storageEstimateDescription)
-                        Image(systemName: "slider.horizontal.3")
-                            .foregroundStyle(CyberTheme.red)
+                    } label: {
+                        HStack(spacing: 20) {
+                            metric("Profile", value: activePreset.displayName, detail: activePreset.codec.rawValue)
+                            metric("Video", value: "\(activePreset.maximumHeight)p", detail: "\(activePreset.maximumFramesPerSecond) fps cap")
+                            metric("Bitrate", value: activePreset.bitrateDescription, detail: activePreset.storageEstimateDescription)
+                            Image(systemName: "slider.horizontal.3")
+                                .font(CapType.headline)
+                                .foregroundStyle(CyberTheme.red)
+                        }
+                        .padding(.vertical, 14)
+                        .padding(.horizontal, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(CyberTheme.panel)
+                        )
                     }
-                    .padding(.vertical, 14)
-                    .padding(.horizontal, 16)
-                    .background(CyberTheme.panel)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Configure capture. \(activePreset.displayName), \(activePreset.maximumHeight)p, \(activePreset.maximumFramesPerSecond) frames per second.")
-                .help("Configure capture")
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Configure capture. \(activePreset.displayName), \(activePreset.maximumHeight)p, \(activePreset.maximumFramesPerSecond) frames per second.")
+                    .help("Configure capture")
 
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
@@ -151,7 +152,7 @@ struct RecordingView: View {
                                 toggleDebug()
                             } label: {
                                 Image(systemName: isDebugVisible ? "stethoscope.circle.fill" : "stethoscope")
-                                    .font(.system(size: 13, weight: .heavy))
+                                    .font(CapType.headline)
                                     .frame(width: 18, height: 16)
                             }
                             .buttonStyle(CyberButtonStyle(tone: .ghost))
@@ -173,33 +174,35 @@ struct RecordingView: View {
                         if recentClips.isEmpty {
                             HStack(spacing: 16) {
                                 Image(systemName: "film.stack")
-                                    .font(.title)
+                                    .font(CapType.title)
                                     .foregroundStyle(CyberTheme.red)
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Text("Nothing saved. Yet.").font(.headline)
+                                    Text("Nothing saved. Yet.")
+                                        .font(CapType.headline)
+                                        .foregroundStyle(CyberTheme.text)
                                     Text("Start capture, play, then press \(settings.saveClipHotkey.compactDisplayValue) to save.")
-                                        .font(.caption).foregroundStyle(CyberTheme.muted)
+                                        .font(CapType.caption)
+                                        .foregroundStyle(CyberTheme.muted)
                                 }
                                 Spacer()
                             }
                             .padding(.vertical, 20)
                         }
                     }
-                if isDebugVisible {
-                    DebugStatusPanel(
-                        health: health,
-                        recordingState: recordingState,
-                        recentEvents: recentEvents,
-                        exportDiagnostics: exportDiagnostics
-                    )
+                    if isDebugVisible {
+                        DebugStatusPanel(
+                            health: health,
+                            recordingState: recordingState,
+                            recentEvents: recentEvents,
+                            exportDiagnostics: exportDiagnostics
+                        )
+                    }
                 }
-            }
                 .padding(24)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(recordingBackground)
     }
 
     private func performSaveClip() {
@@ -216,17 +219,26 @@ struct RecordingView: View {
     }
 
     private func metric(_ label: String, value: String, detail: String) -> some View {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(label).font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.5).foregroundStyle(CyberTheme.muted)
-                Text(value).font(.system(size: 18, weight: .bold)).fontWidth(.condensed).foregroundStyle(CyberTheme.text).lineLimit(1)
-                Text(detail).font(.caption2.monospaced()).foregroundStyle(CyberTheme.muted).lineLimit(1)
-            }.frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(CapType.label)
+                .foregroundStyle(CyberTheme.muted)
+            Text(value)
+                .font(CapType.headline)
+                .foregroundStyle(CyberTheme.text)
+                .lineLimit(1)
+            Text(detail)
+                .font(CapType.caption)
+                .foregroundStyle(CyberTheme.muted)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var heroStatus: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(status.subtitle)
-                .font(.caption.monospaced())
+                .font(CapType.caption)
                 .foregroundStyle(CyberTheme.muted)
             RecordingStateLine(recordingState: recordingState)
             if status.isRecording {
@@ -236,32 +248,32 @@ struct RecordingView: View {
     }
 
     private var heroControls: some View {
-        VStack(spacing: 10) {
-            CaptureRunControl(
-                isRecording: status.isRecording,
-                reduceMotion: reduceMotion,
-                startCapture: startCapture,
-                stopCapture: stopCapture
-            )
+        VStack(alignment: .leading, spacing: 10) {
             SaveClipControl(
                 isEnabled: status.canSaveClip,
                 reduceMotion: reduceMotion,
                 hotkey: settings.saveClipHotkey,
                 saveClip: performSaveClip
             )
+            CaptureRunControl(
+                isRecording: status.isRecording,
+                reduceMotion: reduceMotion,
+                startCapture: startCapture,
+                stopCapture: stopCapture
+            )
             Button {
                 NotificationCenter.default.post(name: .capturelyBookmarkRequested, object: nil)
             } label: {
-                Label(lastBookmarkAt.map { "Bookmark · \($0.formatted(date: .omitted, time: .standard))" } ?? "Bookmark · ⌃⌥⌘B",
+                Label(lastBookmarkAt.map { "Bookmarked at \($0.formatted(date: .omitted, time: .standard))" } ?? "Bookmark  ⌃⌥⌘B",
                       systemImage: lastBookmarkAt == nil ? "bookmark" : "bookmark.fill")
-            }.buttonStyle(.bordered).disabled(!status.isRecording)
-                .accessibilityLabel("Bookmark moment")
-                .help("Mark this moment without saving a replay. Bookmarks appear in clips that include it.")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(CyberButtonStyle(tone: .ghost, isEnabled: status.isRecording))
+            .disabled(!status.isRecording)
+            .accessibilityLabel("Bookmark moment")
+            .help("Mark this moment without saving a replay. Bookmarks appear in clips that include it.")
         }
-    }
-
-    private var recordingBackground: some View {
-        CyberTheme.void
+        .frame(width: 220)
     }
 }
 
@@ -271,14 +283,14 @@ struct RecordingStateLine: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.caption.weight(.semibold))
+                .font(CapType.label)
                 .foregroundStyle(tint)
                 .frame(width: 14)
             Text(recordingState.displayTitle)
-                .font(.caption.weight(.heavy).monospaced())
-                .tracking(0.4)
+                .font(CapType.label)
+                .foregroundStyle(CyberTheme.text)
             Text(recordingState.detail)
-                .font(.caption.monospaced())
+                .font(CapType.caption)
                 .foregroundStyle(CyberTheme.muted)
                 .lineLimit(1)
         }
@@ -325,25 +337,23 @@ struct RecordingHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
-                Rectangle()
+                Circle()
                     .fill(status.isRecording ? CyberTheme.red : CyberTheme.dim)
                     .frame(width: 8, height: 8)
 
                 Text(status.primaryLine)
-                    .font(.caption2.weight(.heavy).monospaced())
-                    .tracking(1.0)
+                    .font(CapType.label)
                     .foregroundStyle(status.isRecording ? CyberTheme.red : CyberTheme.muted)
             }
 
             Text(status.title)
-                .font(.system(size: 23, weight: .black, design: .monospaced))
-                .tracking(0.4)
+                .font(CapType.title)
                 .foregroundStyle(CyberTheme.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.86)
 
             Text(status.subtitle)
-                .font(.caption.monospaced())
+                .font(CapType.caption)
                 .foregroundStyle(CyberTheme.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
@@ -365,7 +375,7 @@ struct AudioWaveformStrip: View {
             )
 
             Text(health.audioMonitorDescription)
-                .font(.caption2.monospaced())
+                .font(CapType.caption)
                 .foregroundStyle(health.hasLiveAudioSamples ? CyberTheme.text.opacity(0.72) : CyberTheme.dim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
@@ -388,36 +398,46 @@ struct SaveClipControl: View {
             guard isEnabled else { return }
             saveClip()
         } label: {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("SAVE REPLAY")
-                        .font(.system(size: 18, weight: .black))
-                        .fontWidth(.condensed)
-                    Text(hotkey.compactDisplayValue)
-                        .font(.caption.monospaced().weight(.semibold))
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.down.right")
-                    .font(.system(size: 24, weight: .light))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Save replay")
+                    .font(CapType.title)
+                Text(hotkey.compactDisplayValue)
+                    .font(CapType.caption)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
-            .frame(width: 196, height: 76)
+            .padding(.vertical, 16)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(isEnabled ? CyberTheme.red.opacity(isHovering ? 0.9 : 1) : CyberTheme.text.opacity(0.06))
+            )
+            .overlay { PresentRibbon().opacity(isEnabled ? 1 : 0.25) }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(isEnabled ? CyberTheme.void : CyberTheme.muted)
-        .background(
-            CutCornerRectangle(cut: 12)
-                .fill(isEnabled ? CyberTheme.red.opacity(isHovering ? 0.86 : 1) : CyberTheme.panelRaised)
-                .overlay(
-                    CutCornerRectangle(cut: 12)
-                        .stroke(CyberTheme.red.opacity(isEnabled ? 1 : 0.18), lineWidth: 1)
-                )
-        )
+        .buttonStyle(SaveKeyStyle(isEnabled: isEnabled))
+        .foregroundStyle(isEnabled ? CyberTheme.onAccent : CyberTheme.muted)
         .disabled(!isEnabled)
         .animation(reduceMotion ? nil : .smooth(duration: 0.14, extraBounce: 0), value: isHovering)
         .onHover { isHovering = $0 }
         .accessibilityLabel("Save replay")
         .accessibilityHint("Save the most recent buffered footage")
+    }
+}
+
+/// The save button is the app's big toy key: it sits on a darker lip and presses into it.
+private struct SaveKeyStyle: ButtonStyle {
+    var isEnabled: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
+        return configuration.label
+            .offset(y: pressed ? 3 : 0)
+            .background {
+                if isEnabled {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(CyberTheme.red).brightness(-0.28).offset(y: 4)
+                }
+            }
+            .padding(.bottom, 4)
+            .animation(.easeOut(duration: 0.08), value: pressed)
     }
 }
 
@@ -427,8 +447,6 @@ struct CaptureRunControl: View {
     var startCapture: () -> Void
     var stopCapture: () -> Void
 
-    @State private var isHovering = false
-
     var body: some View {
         Button {
             if isRecording {
@@ -437,31 +455,10 @@ struct CaptureRunControl: View {
                 startCapture()
             }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: isRecording ? "stop.fill" : "record.circle")
-                    .foregroundStyle(isRecording ? CyberTheme.coral : CyberTheme.red)
-                Text(isRecording ? "Stop capture" : "Start capture")
-                    .font(.system(size: 12, weight: .bold))
-            }
-            .frame(width: 196, height: 38)
+            Label(isRecording ? "Stop capture" : "Start capture", systemImage: isRecording ? "stop.fill" : "record.circle")
+                .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(CyberTheme.text)
-        .background(
-            CutCornerRectangle(cut: 3)
-                .fill(runTint.opacity(isHovering ? 0.88 : 0.72))
-                .overlay(
-                    CutCornerRectangle(cut: 3)
-                        .stroke(CyberTheme.text.opacity(0.16), lineWidth: 1)
-                )
-        )
-        .animation(reduceMotion ? nil : .smooth(duration: 0.14, extraBounce: 0), value: isHovering)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.16, extraBounce: 0), value: isRecording)
-        .onHover { isHovering = $0 }
-    }
-
-    private var runTint: Color {
-        isRecording ? CyberTheme.deepRed : CyberTheme.panelRaised
+        .buttonStyle(CyberButtonStyle(tone: .secondary))
     }
 }
 
@@ -595,41 +592,30 @@ struct RecentClipCard: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    CutCornerRectangle(cut: 7)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    clip.accent.opacity(isHovering ? 0.50 : 0.38),
-                                    Color.white.opacity(0.08),
-                                    Color.black.opacity(0.48)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(CyberTheme.panelRaised)
                 }
             }
             .frame(maxWidth: .infinity)
             .frame(height: 84)
-            .clipShape(CutCornerRectangle(cut: 7))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .clipped()
             .overlay(
-                CutCornerRectangle(cut: 7)
-                    .stroke(CyberTheme.red.opacity(0.20), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(CyberTheme.text.opacity(0.07), lineWidth: 1)
             )
 
             Text(clip.gameName)
-                .font(.caption2.weight(.heavy).monospaced())
-                .tracking(0.7)
+                .font(CapType.label)
                 .foregroundStyle(isHovering ? CyberTheme.text : CyberTheme.muted)
 
             Text(clip.experienceName)
-                .font(.system(size: 14, weight: .bold))
+                .font(CapType.headline)
                 .foregroundStyle(CyberTheme.text)
                 .lineLimit(1)
 
-            Text("\(clip.time) · \(clip.duration)")
-                .font(.caption.monospaced())
+            Text("\(clip.time), \(clip.duration)")
+                .font(CapType.caption)
                 .foregroundStyle(CyberTheme.muted)
                 .lineLimit(1)
         }
@@ -637,12 +623,8 @@ struct RecentClipCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 102, alignment: .leading)
         .background(
-            CutCornerRectangle(cut: 8)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(isHovering ? CyberTheme.panelRaised : CyberTheme.panel)
-                .overlay(
-                    CutCornerRectangle(cut: 8)
-                        .stroke((isHovering ? CyberTheme.red : CyberTheme.deepRed).opacity(isHovering ? 0.66 : 0.42), lineWidth: 1)
-                )
         )
         .animation(.smooth(duration: 0.14, extraBounce: 0), value: isHovering)
         .onHover { isHovering = $0 }
@@ -669,10 +651,9 @@ struct DebugStatusPanel: View {
         ConsoleCard(padding: 10) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Capture Diagnostics")
-                        .font(.caption.weight(.heavy).monospaced())
-                        .tracking(0.7)
-                        .foregroundStyle(CyberTheme.muted)
+                    Text("Capture diagnostics")
+                        .font(CapType.headline)
+                        .foregroundStyle(CyberTheme.text)
                     Spacer()
                     Button {
                         do {
@@ -709,32 +690,33 @@ struct DebugStatusPanel: View {
                 }
                 if let exportMessage {
                     Text(exportMessage)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(CapType.caption)
+                        .foregroundStyle(CyberTheme.muted)
                         .lineLimit(1)
                 }
                 Divider()
                     .overlay(CyberTheme.deepRed.opacity(0.72))
-                Text("Recent Events")
-                    .font(.caption2.weight(.semibold).monospaced())
+                Text("Recent events")
+                    .font(CapType.label)
                     .foregroundStyle(CyberTheme.muted)
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(recentEvents.suffix(8)) { event in
                         HStack(spacing: 6) {
                             Text(Self.eventTimestamp(event.date))
-                                .font(.caption2.monospaced())
+                                .font(CapType.caption)
                                 .foregroundStyle(CyberTheme.muted)
                             Text(event.kind.rawValue)
-                                .font(.caption2.weight(.semibold).monospaced())
+                                .font(CapType.caption)
+                                .foregroundStyle(CyberTheme.text)
                             Text(event.message)
-                                .font(.caption2)
+                                .font(CapType.caption)
                                 .foregroundStyle(CyberTheme.muted)
                                 .lineLimit(1)
                         }
                     }
                     if recentEvents.isEmpty {
                         Text("No events yet")
-                            .font(.caption2)
+                            .font(CapType.caption)
                             .foregroundStyle(CyberTheme.muted)
                     }
                 }
@@ -780,10 +762,11 @@ struct DebugRow: View {
     var body: some View {
         GridRow {
             Text(label)
-                .font(.caption2.weight(.semibold))
+                .font(CapType.label)
                 .foregroundStyle(CyberTheme.muted)
             Text(value)
-                .font(.caption2.monospaced())
+                .font(CapType.caption)
+                .foregroundStyle(CyberTheme.text)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }

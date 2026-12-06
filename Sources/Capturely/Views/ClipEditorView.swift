@@ -116,30 +116,32 @@ struct ClipEditorView: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("CUT & MIX").font(.title2.bold()).foregroundStyle(CyberTheme.red)
+                Text("Cut & mix").font(CapType.title).foregroundStyle(CyberTheme.text)
                 Spacer()
-                Button("Close") { dismiss() }.disabled(busy)
+                Button("Close") { dismiss() }.disabled(busy).buttonStyle(CyberButtonStyle(tone: .secondary))
             }
             VideoPlayer(player: player).frame(height: 270)
                 .overlay(alignment: .bottom) {
                     if showsTelemetry, let entry = telemetry.first(where: { playbackSeconds >= $0.seconds && playbackSeconds < $0.seconds + $0.duration }) {
-                        Text(entry.reading.subtitle).font(.caption.monospaced()).multilineTextAlignment(.center)
-                            .padding(8).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
-                            .foregroundStyle(.white).padding(.bottom, 42).allowsHitTesting(false)
+                        Text(entry.reading.subtitle).font(CapType.caption).multilineTextAlignment(.center)
+                            .padding(8).background(CyberTheme.void.opacity(0.8), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .foregroundStyle(CyberTheme.text).padding(.bottom, 42).allowsHitTesting(false)
                     }
                 }
             if !telemetry.isEmpty {
                 Toggle("Performance subtitles", isOn: $showsTelemetry)
                 Text("Sampled FrameBar readings. Video stays clean; subtitles export as an optional SRT file.")
-                    .font(.caption).foregroundStyle(CyberTheme.muted)
+                    .font(CapType.caption).foregroundStyle(CyberTheme.muted)
             }
             if !clip.bookmarks.isEmpty {
                 HStack {
-                    Text("Bookmarks").font(.callout.weight(.medium))
+                    Text("Bookmarks").font(CapType.label).foregroundStyle(CyberTheme.muted)
                     ScrollView(.horizontal) {
                         HStack {
                             ForEach(clip.bookmarks.filter { $0.seconds.isFinite && $0.seconds >= 0 && $0.seconds < duration }) { bookmark in
                                 Button(String(format: "%.1fs", bookmark.seconds)) { seek(bookmark.seconds) }
+                                    .buttonStyle(CyberButtonStyle(tone: .secondary))
+                                    .font(CapType.number(13))
                                     .help("\(bookmark.label) at \(bookmark.seconds.formatted()) seconds")
                             }
                         }
@@ -154,7 +156,11 @@ struct ClipEditorView: View {
                 }
             }
             if duration > 0.1 {
-                Text(String(format: "IN %.2fs   OUT %.2fs   •   %.2fs selected", start, end, end - start)).monospaced()
+                HStack(spacing: 18) {
+                    timeReadout("In", start)
+                    timeReadout("Out", end)
+                    timeReadout("Selected", end - start)
+                }
                 TrimTimeline(start: $start, end: $end, duration: duration, playhead: playbackSeconds, seek: seek)
                     .onChange(of: start) { _, value in seek(value) }
                     .onChange(of: end) { _, value in seek(value) }
@@ -165,22 +171,20 @@ struct ClipEditorView: View {
                         player.play()
                     }.buttonStyle(CyberButtonStyle())
                     Spacer()
-                    Text("I / O set in and out · Space play · ← → frame step").font(.caption).foregroundStyle(CyberTheme.muted)
+                    Text("Press I and O to set in and out. Space plays. Arrow keys step frames.").font(CapType.caption).foregroundStyle(CyberTheme.muted)
                 }
                 ForEach(gains.indices, id: \.self) { index in
                     HStack {
-                        Text(audioLabel(index)).frame(width: 120, alignment: .leading)
+                        Text(audioLabel(index)).font(CapType.body).frame(width: 120, alignment: .leading)
                         Button("M") { toggle(index, in: &muted) }
-                            .buttonStyle(.borderedProminent)
-                            .tint(muted.contains(index) ? CyberTheme.coral : CyberTheme.panelRaised)
+                            .buttonStyle(CyberButtonStyle(tone: muted.contains(index) ? .danger : .secondary))
                             .help("Mute \(audioLabel(index))")
                         Button("S") { toggle(index, in: &soloed) }
-                            .buttonStyle(.borderedProminent)
-                            .tint(soloed.contains(index) ? CyberTheme.red : CyberTheme.panelRaised)
+                            .buttonStyle(CyberButtonStyle(tone: soloed.contains(index) ? .primary : .secondary))
                             .help("Solo \(audioLabel(index))")
                         Slider(value: $gains[index], in: 0...1.5)
                             .accessibilityLabel(audioLabel(index))
-                        Text("\(Int(gains[index] * 100))%").monospacedDigit().frame(width: 42)
+                        Text("\(Int(gains[index] * 100))%").font(CapType.number(13)).foregroundStyle(CyberTheme.text).frame(width: 42)
                     }
                 }
                 if !tracks.isEmpty {
@@ -190,11 +194,11 @@ struct ClipEditorView: View {
                     }
                 }
                 Text(clip.editableSourceURL == nil ? "Original audio is already mixed." : "Each captured app and microphone has its own mute, solo, and gain control.")
-                    .font(.caption).foregroundStyle(CyberTheme.muted)
+                    .font(CapType.caption).foregroundStyle(CyberTheme.muted)
             }
-            if let error { Text(error).foregroundStyle(CyberTheme.coral).font(.caption).textSelection(.enabled) }
+            if let error { Text(error).foregroundStyle(CyberTheme.coral).font(CapType.caption).textSelection(.enabled) }
             HStack {
-                Text("Saves a new clip. Your original stays intact.").font(.caption).foregroundStyle(CyberTheme.muted)
+                Text("Saves a new clip. Your original stays intact.").font(CapType.caption).foregroundStyle(CyberTheme.muted)
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
                 Button(busy ? "Saving…" : "Save edited copy") {
@@ -257,6 +261,13 @@ struct ClipEditorView: View {
         .onDisappear {
             if let timeObserver { player.removeTimeObserver(timeObserver); self.timeObserver = nil }
             player.pause(); player.replaceCurrentItem(with: nil)
+        }
+    }
+
+    private func timeReadout(_ label: String, _ seconds: Double) -> some View {
+        HStack(spacing: 6) {
+            Text(label).font(CapType.caption).foregroundStyle(CyberTheme.muted)
+            Text(String(format: "%.2fs", seconds)).font(CapType.number(13)).foregroundStyle(CyberTheme.text)
         }
     }
 
@@ -327,7 +338,7 @@ struct TrimTimeline: View {
     }
 
     private func handle(label: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
-        RoundedRectangle(cornerRadius: 3).fill(CyberTheme.red).frame(width: 12)
+        Capsule().fill(CyberTheme.red).frame(width: 12)
             .help(label)
             .accessibilityRepresentation {
                 Slider(value: value, in: range) { Text(label) }

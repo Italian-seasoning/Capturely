@@ -44,6 +44,7 @@ struct CapturelyWindowContent: View {
             )
             .background(FixedWindowConfigurator())
             .task {
+                gameOverlay.anchorProvider = { (backend.gamePID, backend.settings.selectedDisplayID) }
                 await backend.start()
             }
             .onReceive(NotificationCenter.default.publisher(for: .capturelySaveClipRequested)) { _ in
@@ -58,11 +59,18 @@ struct CapturelyWindowContent: View {
             .onReceive(NotificationCenter.default.publisher(for: .capturelyBookmarkRequested)) { _ in
                 backend.bookmarkMoment()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .capturelyReplaySaving)) { notification in
+                gameOverlay.showSaving(seconds: notification.object as? Int ?? backend.settings.replayDurationSeconds)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .capturelyReplaySaved)) { notification in
                 if let clip = notification.object as? Clip { gameOverlay.showSaved(clip: clip) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .capturelyReplaySaveFailed)) { notification in
+                gameOverlay.showFailed(notification.object as? String ?? "Try again")
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 backend.stopProcessLogging()
+                backend.publishMatchTimerForQuit()
                 hotkeyService.stop()
             }
             .overlay(alignment: .bottom) {
@@ -104,6 +112,10 @@ struct CapturelyMenuContent: View {
             if let time = backend.lastBookmarkAt, backend.status.isRecording {
                 Text("Bookmarked at \(time.formatted(date: .omitted, time: .standard))")
             }
+            if let started = backend.matchStartedAt {
+                Text("Match \(MatchClock.elapsed(since: started))")
+            }
+            Button("Restart Match Timer") { backend.resetMatchTimer() }
             Divider()
             Button(gameOverlay.isVisible ? "Hide In-Game Overlay (⌥⌘O)" : "Show In-Game Overlay (⌥⌘O)") {
                 gameOverlay.toggle(backend: backend)
@@ -165,5 +177,7 @@ extension Notification.Name {
     static let capturelyToggleOverlayRequested = Notification.Name("capturely.toggleOverlayRequested")
     static let capturelySaveDurationRequested = Notification.Name("capturely.saveDurationRequested")
     static let capturelyReplaySaved = Notification.Name("capturely.replaySaved")
+    static let capturelyReplaySaving = Notification.Name("capturely.replaySaving")
+    static let capturelyReplaySaveFailed = Notification.Name("capturely.replaySaveFailed")
     static let capturelyBookmarkRequested = Notification.Name("capturely.bookmarkRequested")
 }
