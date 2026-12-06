@@ -173,6 +173,9 @@ import Testing
     #expect(KnitBand.stitchColor(row: 6, column: 5, rows: 7) == green)
     #expect(KnitBand.stitchColor(row: 3, column: 3, rows: 7) == cream) // diamond waist
     #expect(KnitBand.stitchColor(row: 2, column: 4, rows: 7) == KnitBand.stitchColor(row: 4, column: 4, rows: 7))
+    #expect(KnitBand.stitchColor(row: 1, column: 5, rows: 7) == cream) // diamond tip
+    #expect(KnitBand.stitchColor(row: 3, column: 9, rows: 7) == cream) // snow cross arm
+    #expect(KnitBand.stitchColor(row: 3, column: 2, rows: 7) != cream) // gap keeps motifs apart
 }
 
 @Test func compactQuickSettingTilesDoNotRepeatSidebarOrHeroStatus() {

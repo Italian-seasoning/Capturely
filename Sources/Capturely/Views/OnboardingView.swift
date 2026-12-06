@@ -296,7 +296,8 @@ struct OnboardingView: View {
                 OnboardingCommandRail(
                     selectedPage: selectedPage,
                     primaryTitle: commandRailPrimaryTitle,
-                    primaryAction: performPagePrimaryAction
+                    primaryAction: performPagePrimaryAction,
+                    back: retreatPage
                 )
                 .onboardingReveal(isOnline: isOnline, index: 2, reduceMotion: reduceMotion)
             }
@@ -359,6 +360,21 @@ private extension OnboardingView {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
+    func welcomePoint(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(CapType.headline)
+                .foregroundStyle(CyberTheme.red)
+                .frame(width: 34, height: 34)
+                .background(CyberTheme.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(CapType.headline).foregroundStyle(CyberTheme.text)
+                Text(detail).font(CapType.caption).foregroundStyle(CyberTheme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     var leftPaneIdealWidth: CGFloat {
         selectedPage == .replay ? 430 : 360
     }
@@ -371,7 +387,12 @@ private extension OnboardingView {
     var pageControls: some View {
         switch selectedPage {
         case .welcome:
-            EmptyView()
+            VStack(alignment: .leading, spacing: 14) {
+                welcomePoint("arrow.counterclockwise.circle", "Always rolling", "The last \(settings.replayDurationSeconds)s of play stays ready to keep.")
+                welcomePoint("keyboard", "One key from your game", "Press \(settings.saveClipHotkey.compactDisplayValue) mid-match. No alt-tab.")
+                welcomePoint("scissors", "Cut & Mix", "Trim, fade and balance game and mic audio before you share.")
+            }
+            .padding(.top, 10)
         case .access:
             VStack(alignment: .leading, spacing: 8) {
                 OnboardingAccessRow(
@@ -966,9 +987,17 @@ struct OnboardingCommandRail: View {
     var selectedPage: OnboardingPage
     var primaryTitle: String?
     var primaryAction: () -> Void
+    var back: (() -> Void)? = nil
 
+    /// Back always sits on the left and the next step on the right, so the eye and pointer learn one spot.
     var body: some View {
         HStack(spacing: 12) {
+            if let back, selectedPage != .welcome {
+                Button("Back", systemImage: "chevron.left", action: back)
+                    .buttonStyle(CyberButtonStyle(tone: .ghost))
+                    .accessibilityIdentifier("onboarding.nav.back")
+            }
+            Spacer(minLength: 0)
             if let primaryTitle {
                 if selectedPage == .welcome {
                     OnboardingHeroButton(
@@ -978,17 +1007,13 @@ struct OnboardingCommandRail: View {
                         action: primaryAction
                     )
                     .keyboardShortcut(.defaultAction)
-                    Spacer(minLength: 0)
                 } else {
-                    Spacer(minLength: 0)
                     Button(primaryTitle, action: primaryAction)
                         .buttonStyle(CyberButtonStyle(tone: .primary))
                         .accessibilityIdentifier("onboarding.nav.primary")
                         .help(primaryTitle)
                         .keyboardShortcut(.defaultAction)
                 }
-            } else {
-                Spacer(minLength: 0)
             }
         }
     }

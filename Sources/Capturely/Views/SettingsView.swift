@@ -73,57 +73,80 @@ struct SettingsView: View {
                 }
 
                 CyberSettingsSection(title: "Replay workflow") {
-                    Toggle("Discord Rich Presence", isOn: $presence.enabled)
-                    Text(presence.status)
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    Text("Requires the EnhancedPresence Vencord plugin. Shares recording status only; window titles and filenames stay local.")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    Toggle("Clip loud microphone reactions", isOn: Binding(get: { settings.reactionClippingEnabled }, set: { setReactionClippingEnabled($0) }))
-                    Text("Saves the current replay when your mic crosses the threshold. Enable microphone recording and start capture to monitor it.")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    ProgressView("Microphone input", value: microphoneLevel)
-                        .tint(CyberTheme.cyan)
-                    HStack {
-                        Text("Reaction threshold")
-                        Slider(value: Binding(get: { settings.reactionThreshold }, set: { setReactionThreshold($0) }), in: 0.05...1)
-                        Text("\(Int(settings.reactionThreshold * 100))%")
-                            .monospacedDigit()
-                            .frame(width: 42)
+                    SettingSwitchRow(title: "Auto-start when Roblox opens",
+                                     detail: "Starts the replay buffer and match timer when Roblox (or another registered game) opens, and stops when it quits. Manual Stop lasts until the next launch. Turn on Open at login on the Recording page so Capturely is already running.",
+                                     isOn: Binding(get: { settings.automaticGameSessions }, set: { setAutomaticGameSessions($0) }))
+                    SettingDivider()
+                    SettingSwitchRow(title: "Clip loud microphone reactions",
+                                     detail: "Saves the current replay when your mic crosses the threshold. Enable microphone recording and start capture to monitor it.",
+                                     isOn: Binding(get: { settings.reactionClippingEnabled }, set: { setReactionClippingEnabled($0) })) {
+                        if settings.reactionClippingEnabled {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(spacing: 12) {
+                                    Text("Mic input").frame(width: 120, alignment: .leading)
+                                    MeterBar(fraction: microphoneLevel, tint: CyberTheme.cyan)
+                                }
+                                HStack(spacing: 12) {
+                                    Text("Threshold").frame(width: 120, alignment: .leading)
+                                    Slider(value: Binding(get: { settings.reactionThreshold }, set: { setReactionThreshold($0) }), in: 0.05...1)
+                                    Text("\(Int(settings.reactionThreshold * 100))%")
+                                        .monospacedDigit()
+                                        .frame(width: 42, alignment: .trailing)
+                                }
+                                HStack(spacing: 12) {
+                                    Text("Cooldown").frame(width: 120, alignment: .leading)
+                                    Picker("Reaction cooldown", selection: Binding(get: { settings.reactionCooldownSeconds }, set: { setReactionCooldown($0) })) {
+                                        ForEach([10.0, 30, 60, 120], id: \.self) { Text("\(Int($0)) seconds").tag($0) }
+                                    }
+                                    .labelsHidden()
+                                    .fixedSize()
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                            .font(CapType.label)
+                            .padding(12)
+                            .background(CyberTheme.panelRaised.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
                     }
-                    Picker("Reaction cooldown", selection: Binding(get: { settings.reactionCooldownSeconds }, set: { setReactionCooldown($0) })) {
-                        ForEach([10.0, 30, 60, 120], id: \.self) { Text("\(Int($0)) seconds").tag($0) }
+                    SettingDivider()
+                    SettingSwitchRow(title: "Discord Rich Presence",
+                                     detail: "\(presence.status). Requires the EnhancedPresence Vencord plugin. Shares recording status only; window titles and filenames stay local.",
+                                     isOn: $presence.enabled)
+                    SettingDivider()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Quick save shortcuts").font(CapType.body)
+                        Text("⌥⌘1 = 15s · ⌥⌘2 = 30s · ⌥⌘3 = 60s. Saves available footage while the buffer fills; retains at least 60s for these shortcuts.")
+                            .font(CapType.caption)
+                            .foregroundStyle(CyberTheme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Toggle("Log game process while capturing", isOn: Binding(get: { settings.logsGameProcess }, set: { setLogsGameProcess($0) }))
-                    Text("FrameBar companion: automatically hides its overlay from recordings. With logging enabled, running FrameBar adds game FPS, ping, GPU and frame timing to local clip telemetry and optional performance subtitles. Enable subtitles in Cut & Mix.")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    Text("Local CSV: game CPU, memory, traffic and capture health every 2s, with samples beside clips. Traffic is not ping; unavailable counters stay blank. Session logs cap at 10 MB.")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    Toggle("Auto-start when Roblox opens", isOn: Binding(get: { settings.automaticGameSessions }, set: { setAutomaticGameSessions($0) }))
-                    Text("Starts the replay buffer and match timer when Roblox (or another registered game) opens, and stops when it quits. Manual Stop lasts until the next launch. Turn on Open at login on the Recording page so Capturely is already running.")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    Toggle("Keep separate game / mic audio for editing", isOn: Binding(get: { settings.keepsEditableAudio }, set: { setKeepsEditableAudio($0) }))
-                    Text("Dual-source saves keep an extra original; allow roughly twice the storage.")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    Picker("Automatic library cleanup", selection: Binding(get: { settings.libraryLimitGB }, set: { setLibraryLimitGB($0) })) {
-                        Text("Off").tag(0)
-                        ForEach([5, 10, 25, 50, 100, 250, 500, 1000], id: \.self) { Text("\($0) GB").tag($0) }
+                }
+
+                CyberSettingsSection(title: "Storage and logs") {
+                    SettingSwitchRow(title: "Keep separate game / mic audio for editing",
+                                     detail: "Dual-source saves keep an extra original; allow roughly twice the storage.",
+                                     isOn: Binding(get: { settings.keepsEditableAudio }, set: { setKeepsEditableAudio($0) }))
+                    SettingDivider()
+                    SettingSwitchRow(title: "Log game process while capturing",
+                                     detail: "Local CSV: game CPU, memory, traffic and capture health every 2s, with samples beside clips. Traffic is not ping; unavailable counters stay blank. Session logs cap at 10 MB. With FrameBar running, logs also get game FPS, ping, GPU and frame timing for optional performance subtitles in Cut & Mix. FrameBar's own overlay is always hidden from recordings.",
+                                     isOn: Binding(get: { settings.logsGameProcess }, set: { setLogsGameProcess($0) }))
+                    SettingDivider()
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Automatic library cleanup").font(CapType.body)
+                            Text("Oldest unstarred clips move to Trash. Starred and open clips are kept. Trash still occupies disk space.")
+                                .font(CapType.caption)
+                                .foregroundStyle(CyberTheme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 12)
+                        Picker("Automatic library cleanup", selection: Binding(get: { settings.libraryLimitGB }, set: { setLibraryLimitGB($0) })) {
+                            Text("Off").tag(0)
+                            ForEach([5, 10, 25, 50, 100, 250, 500, 1000], id: \.self) { Text("\($0) GB").tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
                     }
-                    Text("Oldest unstarred clips move to Trash. Starred and open clips are kept. Trash still occupies disk space.")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    Text("⌥⌘1 = 15s · ⌥⌘2 = 30s · ⌥⌘3 = 60s")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
-                    Text("Saves available footage while the buffer fills; retains at least 60s for these shortcuts.")
-                        .font(CapType.caption)
-                        .foregroundStyle(CyberTheme.muted)
                 }
 
                 if isLocked {
@@ -505,6 +528,39 @@ struct SettingsView: View {
     }
 }
 
+/// A setting with its switch on the right, its explanation underneath, and optional controls that belong to it.
+struct SettingSwitchRow<Extra: View>: View {
+    var title: String
+    var detail: String
+    @Binding var isOn: Bool
+    var extra: Extra
+
+    init(title: String, detail: String, isOn: Binding<Bool>, @ViewBuilder extra: () -> Extra = { EmptyView() }) {
+        self.title = title
+        self.detail = detail
+        self._isOn = isOn
+        self.extra = extra()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CyberToggle(label: title, isOn: $isOn)
+            Text(detail)
+                .font(CapType.caption)
+                .foregroundStyle(CyberTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.trailing, 56)
+            extra.padding(.top, 4)
+        }
+    }
+}
+
+struct SettingDivider: View {
+    var body: some View {
+        Rectangle().fill(CyberTheme.text.opacity(0.07)).frame(height: 1)
+    }
+}
+
 /// A quiet grouped panel: one rounded surface per topic, sentence-case heading, rows inside.
 struct CyberSettingsSection<Content: View>: View {
     var title: String
@@ -524,7 +580,7 @@ struct CyberSettingsSection<Content: View>: View {
         .foregroundStyle(CyberTheme.text)
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, ThemePreferences.shared.isWorkshop ? 6 : 0)
+        .padding(.top, ThemePreferences.shared.isWorkshop ? 8 : 0)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(CyberTheme.panel)
@@ -816,7 +872,7 @@ private struct PalettePicker: View {
         ("harbor", "Harbor", 0x0F2236, 0x17304A, 0xFF6B9A),
         ("neon", "Neon", 0x16172A, 0x20223A, 0x2EE6C9),
         ("graphite", "Graphite", 0x1C1F33, 0x262A42, 0xFFC83D),
-        ("workshop", "Christmas workshop", 0x0E2A1E, 0x15382A, 0xE23A3F),
+        ("workshop", "Christmas", 0x0E2A1E, 0x15382A, 0xE23A3F),
     ]
 
     var body: some View {

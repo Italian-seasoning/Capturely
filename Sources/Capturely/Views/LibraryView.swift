@@ -89,7 +89,7 @@ struct LibraryView: View {
                         .foregroundStyle(CyberTheme.muted)
                         .padding(.top, 24)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 14)], spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 14)], spacing: 14) {
                         ForEach(filteredClips) { clip in
                             LibraryClipRow(
                                 clip: clip,
@@ -232,7 +232,7 @@ struct LibraryClipRow: View {
             }
         }
         .padding(12)
-        .padding(.top, ThemePreferences.shared.isWorkshop ? 6 : 0)
+        .padding(.top, ThemePreferences.shared.isWorkshop ? 8 : 0)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(CyberTheme.panel)

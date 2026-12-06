@@ -91,26 +91,32 @@ struct RecordingView: View {
                                         .foregroundStyle(CyberTheme.muted)
                                 }
                             }
-                            HStack(alignment: .center, spacing: 24) {
-                                VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .center, spacing: 28) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(status.isRecording ? "Replay armed" : "Ready to record")
                                         .font(CapType.headline)
                                         .foregroundStyle(CyberTheme.muted)
                                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                                         Text(String(format: "%02d", displayedBufferSeconds))
-                                            .font(CapType.number(56))
+                                            .font(CapType.number(104))
                                             .foregroundStyle(CyberTheme.text)
                                             .contentTransition(.numericText())
                                             .modifier(CandyCane())
+                                            .padding(.vertical, -12) // the display face's line box is much taller than its digits
                                         Text("sec")
-                                            .font(CapType.label)
+                                            .font(CapType.headline)
                                             .foregroundStyle(CyberTheme.muted)
                                     }
                                     Text("of \(settings.replayDurationSeconds) seconds")
                                         .font(CapType.label)
                                         .foregroundStyle(CyberTheme.muted)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize()
+                                Rectangle()
+                                    .fill(CyberTheme.dim.opacity(0.35))
+                                    .frame(width: 1, height: 96)
+                                heroStatus
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 heroControls
                             }
                             ReplayTape(
@@ -118,7 +124,6 @@ struct RecordingView: View {
                                 capacitySeconds: settings.replayDurationSeconds,
                                 isLive: status.isRecording
                             )
-                            heroStatus
                         }
                     }
 
@@ -281,19 +286,22 @@ struct RecordingStateLine: View {
     var recordingState: RecordingState
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: icon)
-                .font(CapType.label)
+                .font(CapType.headline)
                 .foregroundStyle(tint)
-                .frame(width: 14)
-            Text(recordingState.displayTitle)
-                .font(CapType.label)
-                .foregroundStyle(CyberTheme.text)
-            Text(recordingState.detail)
-                .font(CapType.caption)
-                .foregroundStyle(CyberTheme.muted)
-                .lineLimit(1)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(recordingState.displayTitle)
+                    .font(CapType.headline)
+                    .foregroundStyle(CyberTheme.text)
+                Text(recordingState.detail)
+                    .font(CapType.caption)
+                    .foregroundStyle(CyberTheme.muted)
+                    .lineLimit(2)
+            }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private var icon: String {

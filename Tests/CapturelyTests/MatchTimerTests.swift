@@ -64,5 +64,5 @@ import Testing
     let fullscreen = OverlayAnchor.contentRect(game: screen, screen: screen)
     #expect(GameOverlayController.dockedOrigin(screenFrame: screen, visibleFrame: visible, panelSize: size, gameFrame: fullscreen).y == 1080 - size.height)
     #expect(OverlayAnchor.contentRect(game: CGRect(x: 0, y: 0, width: 100, height: 100), screen: screen) == nil)
-    #expect(GameOverlayController.toastOrigin(anchor: screen, size: GameOverlayController.toastSize) == CGPoint(x: 1920 - 288 - 16, y: 1080 - 60 - 16))
+    #expect(GameOverlayController.toastOrigin(anchor: screen, size: GameOverlayController.toastSize) == CGPoint(x: 1920 - 344 - 4, y: 1080 - 92 - 4))
 }

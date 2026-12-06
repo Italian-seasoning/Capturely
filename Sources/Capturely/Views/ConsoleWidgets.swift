@@ -96,7 +96,7 @@ struct CyberPanel<Content: View>: View {
     var body: some View {
         content
             .padding(padding)
-            .padding(.top, ThemePreferences.shared.isWorkshop ? 6 : 0)
+            .padding(.top, ThemePreferences.shared.isWorkshop ? 8 : 0)
             .background(
                 CutCornerRectangle(cut: cut)
                     .fill(isHot ? CyberTheme.panelRaised : CyberTheme.panel)
@@ -450,55 +450,78 @@ struct ReplayTape: View {
 struct KnitBand: View {
     var body: some View {
         Canvas { context, size in
-            let stitch = CGSize(width: 6, height: 4)
-            let rows = Int(size.height / stitch.height), columns = Int(size.width / stitch.width) + 1
-            var paths: [Int: Path] = [:]
+            let width: CGFloat = 6
+            let rows = max(1, Int((size.height / 4).rounded())), height = size.height / CGFloat(rows)
+            let columns = Int(size.width / width) + 1
+            var fills: [Int: Path] = [:]
+            var all = Path()
             for row in 0..<rows {
                 for column in 0..<columns {
-                    let x = CGFloat(column) * stitch.width, y = CGFloat(row) * stitch.height
-                    var v = paths[Self.stitchColor(row: row, column: column, rows: rows)] ?? Path()
-                    v.move(to: CGPoint(x: x + 1, y: y + 0.5))
-                    v.addLine(to: CGPoint(x: x + stitch.width / 2, y: y + stitch.height + 0.5))
-                    v.addLine(to: CGPoint(x: x + stitch.width - 1, y: y + 0.5))
-                    paths[Self.stitchColor(row: row, column: column, rows: rows)] = v
+                    let stitch = Self.stitch(at: CGPoint(x: CGFloat(column) * width, y: CGFloat(row) * height), width: width, height: height)
+                    fills[Self.stitchColor(row: row, column: column, rows: rows), default: Path()].addPath(stitch)
+                    all.addPath(stitch)
                 }
             }
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(CyberTheme.color(hex: 0x8E1C24)))
-            for (hex, path) in paths {
-                context.stroke(path, with: .color(CyberTheme.color(hex: hex)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(CyberTheme.color(hex: 0x4A0E14))) // yarn gaps
+            for (hex, path) in fills {
+                context.fill(path, with: .color(CyberTheme.color(hex: hex)))
             }
+            context.stroke(all, with: .color(.black.opacity(0.22)), lineWidth: 0.6)
         }
         .accessibilityHidden(true)
     }
 
+    /// One knit stitch: two leaning loops that meet at the bottom, like a V.
+    private static func stitch(at origin: CGPoint, width: CGFloat, height: CGFloat) -> Path {
+        var path = Path()
+        let loop = CGRect(x: -width * 0.21, y: -height * 0.64, width: width * 0.42, height: height * 1.28)
+        for side: CGFloat in [-1, 1] {
+            let transform = CGAffineTransform(translationX: origin.x + width * (0.5 + 0.21 * side), y: origin.y + height * 0.55)
+                .rotated(by: side * 0.5)
+            path.addEllipse(in: loop, transform: transform)
+        }
+        return path
+    }
+
+    /// Fair Isle chart: green rib top and bottom, cream hollow diamonds with a centre dot, and a small snow cross between them.
     nonisolated static func stitchColor(row: Int, column: Int, rows: Int) -> Int {
         let green = 0x2B6B48, red = 0xC8313A, cream = 0xFFF1D6
         if row == 0 || row == rows - 1 { return green }
-        if row == 1 || row == rows - 2 { return column % 2 == 0 ? cream : red }
-        let mid = rows / 2, phase = column % 8
-        let reach = 1 - abs(row - mid) // widest at the middle row, a point above and below
-        if reach >= 0 && (phase == 4 - reach || phase == 4 + reach) { return cream }
-        if phase == 0 && row == mid { return cream }
+        let mid = rows / 2, phase = column % 10, offset = abs(row - mid)
+        let reach = 2 - offset // a point at the top and bottom, widest on the middle row
+        if reach >= 0 && (phase == 5 - reach || phase == 5 + reach) { return cream }
+        if row == mid && phase == 5 { return cream }
+        if (offset <= 1 && phase == 0) || (row == mid && (phase == 9 || phase == 1)) { return cream }
         return red
     }
 }
 
 // MARK: - Christmas workshop decorations. All static except Snowfall, which runs only while the window is on screen.
 
-/// A wavy band of snow resting on a panel's top edge, with a few rounder drips.
+/// A band of snow resting on a panel's top edge: soft uneven scallops with the odd round droplet hanging below.
 struct SnowCap: Shape {
     func path(in rect: CGRect) -> Path {
-        let base = rect.height * 0.4
+        let base = rect.height * 0.3
         var path = Path()
         path.move(to: .zero)
         path.addLine(to: CGPoint(x: rect.width, y: 0))
         path.addLine(to: CGPoint(x: rect.width, y: base))
         var x = rect.width, index = 0
         while x > 0 {
-            let next = max(0, x - CGFloat(20 + (index * 37) % 23))
-            let depth = index % 3 == 0 ? rect.height : base + (rect.height - base) * 0.35
-            // A quad curve peaks halfway between its ends and control, so aim the control past the wanted depth.
-            path.addQuadCurve(to: CGPoint(x: next, y: base), control: CGPoint(x: (x + next) / 2, y: 2 * depth - base))
+            let isDrip = index > 0 && x > 40 && (index * 7) % 11 < 3 // irregular, never two in a row, never on a rounded corner
+            let width = isDrip ? CGFloat(9 + (index * 13) % 6) : CGFloat(22 + (index * 37) % 27)
+            let next = max(0, x - width)
+            if isDrip {
+                // Controls past both ends make a bulb with a neck; with both at one height the curve reaches 3/4 of the way.
+                let control = base + (rect.height - base) / 0.75
+                path.addCurve(to: CGPoint(x: next, y: base),
+                              control1: CGPoint(x: x + width * 0.2, y: control),
+                              control2: CGPoint(x: next - width * 0.2, y: control))
+            } else {
+                let depth = base + (rect.height - base) * (0.42 + 0.12 * CGFloat(index % 3))
+                // A quad curve peaks halfway between its ends and control, so aim the control past the wanted depth.
+                path.addQuadCurve(to: CGPoint(x: next, y: base), control: CGPoint(x: (x + next) / 2, y: 2 * depth - base))
+            }
             x = next
             index += 1
         }
@@ -511,9 +534,9 @@ struct WorkshopSnowCap: View {
     var body: some View {
         if ThemePreferences.shared.isWorkshop {
             SnowCap()
-                .fill(CyberTheme.text)
-                .background(SnowCap().fill(CyberTheme.shadow.opacity(0.22)).offset(y: 2))
-                .frame(height: 12)
+                .fill(LinearGradient(colors: [.white, CyberTheme.text, CyberTheme.color(hex: 0xD6E2DC)], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1.5)
+                .frame(height: 16)
                 .accessibilityHidden(true)
         }
     }
@@ -534,20 +557,27 @@ struct Snowfall: NSViewRepresentable {
             super.init(frame: frame)
             wantsLayer = true
             layer?.masksToBounds = true // keep flakes out of the sidebar
-            let cell = CAEmitterCell()
-            cell.contents = Self.flake
-            cell.birthRate = 4
-            cell.lifetime = 45
-            cell.velocity = 20
-            cell.velocityRange = 10
-            cell.emissionLongitude = -.pi / 2 // straight down in AppKit's y-up layer space
-            cell.emissionRange = .pi / 10
-            cell.scale = 0.38
-            cell.scaleRange = 0.18
-            cell.alphaRange = 0.3
-            cell.color = CGColor(gray: 1, alpha: 0.5)
+            func cell(_ image: CGImage?, rate: Float, speed: CGFloat, scale: CGFloat, alpha: CGFloat) -> CAEmitterCell {
+                let cell = CAEmitterCell()
+                cell.contents = image
+                cell.contentsScale = 2 // images are drawn at 2x so flakes stay crisp on Retina
+                cell.birthRate = rate
+                cell.lifetime = 50
+                cell.velocity = speed
+                cell.velocityRange = speed * 0.4
+                cell.emissionLongitude = -.pi / 2 // straight down in AppKit's y-up layer space
+                cell.emissionRange = .pi / 12
+                cell.scale = scale
+                cell.scaleRange = scale * 0.4
+                cell.alphaRange = 0.25
+                cell.color = CGColor(gray: 1, alpha: alpha)
+                return cell
+            }
+            let dust = cell(Self.softFlake, rate: 3, speed: 16, scale: 0.45, alpha: 0.55)
+            let crystal = cell(Self.crystal, rate: 0.8, speed: 24, scale: 0.36, alpha: 0.85)
+            crystal.spinRange = 1.4
             emitter.emitterShape = .line
-            emitter.emitterCells = [cell]
+            emitter.emitterCells = [dust, crystal]
             emitter.beginTime = CACurrentMediaTime() - 30 // start with the window already snowed on
             layer?.addSublayer(emitter)
         }
@@ -578,13 +608,44 @@ struct Snowfall: NSViewRepresentable {
             }
         }
 
-        private static let flake: CGImage? = {
-            let context = CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 0,
-                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            context?.setFillColor(CGColor(gray: 1, alpha: 1))
-            context?.fillEllipse(in: CGRect(x: 1, y: 1, width: 14, height: 14))
-            return context?.makeImage()
-        }()
+        private static func image(side: Int, draw: (CGContext) -> Void) -> CGImage? {
+            guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return nil }
+            draw(context)
+            return context.makeImage()
+        }
+
+        /// A round flake with a solid core and a feathered edge.
+        private static let softFlake = image(side: 24) { context in
+            let colors = [CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 0.85), CGColor(gray: 1, alpha: 0)] as CFArray
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1]) else { return }
+            context.drawRadialGradient(gradient, startCenter: CGPoint(x: 12, y: 12), startRadius: 0,
+                                       endCenter: CGPoint(x: 12, y: 12), endRadius: 12, options: [])
+        }
+
+        /// A six-armed ice crystal with two pairs of branches on every arm.
+        private static let crystal = image(side: 64) { context in
+            context.translateBy(x: 32, y: 32)
+            context.setStrokeColor(CGColor(gray: 1, alpha: 1))
+            context.setLineCap(.round)
+            context.setLineWidth(3.4)
+            for arm in 0..<6 {
+                context.saveGState()
+                context.rotate(by: CGFloat(arm) * .pi / 3)
+                context.move(to: .zero)
+                context.addLine(to: CGPoint(x: 0, y: 27))
+                for (along, length) in [(CGFloat(12), CGFloat(8)), (19, 6)] {
+                    for side: CGFloat in [-1, 1] {
+                        context.move(to: CGPoint(x: 0, y: along))
+                        context.addLine(to: CGPoint(x: side * length * 0.7, y: along + length * 0.7))
+                    }
+                }
+                context.strokePath()
+                context.restoreGState()
+            }
+            context.fillEllipse(in: CGRect(x: -4.5, y: -4.5, width: 9, height: 9))
+        }
     }
 }
 
@@ -594,7 +655,7 @@ struct CandyCane: ViewModifier {
         if ThemePreferences.shared.isWorkshop {
             content.overlay {
                 Canvas { context, size in
-                    let stripe: CGFloat = 8
+                    let stripe = max(8, size.height / 7)
                     var path = Path()
                     var x = -size.height
                     while x < size.width {
