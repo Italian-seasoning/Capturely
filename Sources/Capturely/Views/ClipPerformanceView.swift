@@ -25,7 +25,7 @@ struct ClipPerformanceView: View {
                 ForEach(TelemetryMetric.allCases) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)
             if points.isEmpty {
-                Text("No \(metric.rawValue.lowercased()) readings in this clip.").font(.callout).foregroundStyle(.secondary)
+                Text("No \(metric.rawValue.lowercased()) readings in this clip.").font(CapType.body).foregroundStyle(CyberTheme.muted)
             } else {
                 Chart {
                     ForEach(points) { point in
@@ -34,7 +34,7 @@ struct ClipPerformanceView: View {
                             .foregroundStyle(CyberTheme.red).interpolationMethod(.stepStart)
                     }
                     RuleMark(x: .value("Playback", max(0, min(duration, playbackSeconds))))
-                        .foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: 1, dash: [3]))
+                        .foregroundStyle(CyberTheme.muted).lineStyle(StrokeStyle(lineWidth: 1, dash: [3]))
                 }
                 .chartXScale(domain: 0...max(0.1, duration)).chartLegend(.hidden).frame(height: 110)
                 .chartOverlay { proxy in
@@ -52,22 +52,22 @@ struct ClipPerformanceView: View {
             }
             if let summary {
                 HStack {
-                    Text(String(format: "Mean %.1f %@ · range %.1f–%.1f · %.1fs covered", summary.average, metric.unit, summary.minimum, summary.maximum, summary.coveredSeconds))
-                        .font(.caption).monospacedDigit()
+                    Text(String(format: "Mean %.1f %@, range %.1f–%.1f, %.1fs covered", summary.average, metric.unit, summary.minimum, summary.maximum, summary.coveredSeconds))
+                        .font(CapType.caption).monospacedDigit().foregroundStyle(CyberTheme.text)
                     Spacer(minLength: 8)
                     Button { copySummary(summary) } label: { Image(systemName: "doc.on.doc") }
-                        .buttonStyle(.plain).help("Copy sampled performance summary")
+                        .buttonStyle(CyberButtonStyle(tone: .ghost)).help("Copy sampled performance summary")
                         .accessibilityLabel("Copy performance summary")
                 }
             }
             Text("Sampled readings; gaps stay empty. Click the graph or use a bookmark to seek. These samples cannot produce frame-level 1% lows.")
-                .font(.caption).foregroundStyle(CyberTheme.muted)
+                .font(CapType.caption).foregroundStyle(CyberTheme.muted)
             let candidates = comparisonClips.filter { $0.id != clip.id && $0.telemetryURL != nil }
             if !candidates.isEmpty {
                 Picker("Compare with", selection: $comparisonID) {
                     Text("None").tag(Optional<UUID>.none)
                     ForEach(candidates) { candidate in
-                        Text("\(candidate.title ?? candidate.gameName) · \(candidate.capturedAt.formatted(date: .abbreviated, time: .shortened))")
+                        Text("\(candidate.title ?? candidate.gameName), \(candidate.capturedAt.formatted(date: .abbreviated, time: .shortened))")
                             .tag(Optional(candidate.id))
                     }
                 }
@@ -75,15 +75,15 @@ struct ClipPerformanceView: View {
                 if candidates.contains(where: { $0.id == comparisonID }), !loadingComparison {
                     if let current = summary,
                        let previous = comparisonSummary {
-                        Text(String(format: "Mean: this %.1f · comparison %.1f · difference %+.1f %@", current.average, previous.average, current.average - previous.average, metric.unit))
-                            .font(.callout).monospacedDigit()
-                        Text(String(format: "Coverage: this %.1fs · comparison %.1fs. Different scenes and capture lengths can affect the result.", current.coveredSeconds, previous.coveredSeconds))
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(String(format: "Mean: this %.1f, comparison %.1f, difference %+.1f %@", current.average, previous.average, current.average - previous.average, metric.unit))
+                            .font(CapType.body).monospacedDigit().foregroundStyle(CyberTheme.text)
+                        Text(String(format: "Coverage: this %.1fs, comparison %.1fs. Different scenes and capture lengths can affect the result.", current.coveredSeconds, previous.coveredSeconds))
+                            .font(CapType.caption).foregroundStyle(CyberTheme.muted)
                     } else if comparisonError == nil {
-                        Text("The comparison has no matching readings.").font(.callout).foregroundStyle(.secondary)
+                        Text("The comparison has no matching readings.").font(CapType.body).foregroundStyle(CyberTheme.muted)
                     }
                 }
-                if let comparisonError { Text(comparisonError).font(.callout).foregroundStyle(CyberTheme.warning) }
+                if let comparisonError { Text(comparisonError).font(CapType.body).foregroundStyle(CyberTheme.warning) }
             }
         }
         .task(id: metric) {

@@ -93,6 +93,7 @@ enum OnboardingPage: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// Position in the guided sequence. Tests pin this value; the UI shows studs instead.
     var number: String {
         switch self {
         case .welcome:
@@ -113,13 +114,13 @@ enum OnboardingPage: String, CaseIterable, Identifiable {
     var headline: String {
         switch self {
         case .welcome:
-            return "CAPTURE EVERY PLAY."
+            return "Capture every play."
         case .access:
-            return "GRANT ACCESS."
+            return "Grant access."
         case .replay:
-            return "SET YOUR REPLAY."
+            return "Set your replay."
         case .ready:
-            return "SYSTEM READY."
+            return "Ready to record."
         }
     }
 
@@ -281,7 +282,7 @@ struct OnboardingView: View {
     var body: some View {
         GeometryReader { proxy in
             let isCompact = proxy.size.width < 720
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 OnboardingStepRail(selectedPage: selectedPage, selectPage: setPage)
                     .onboardingReveal(isOnline: isOnline, index: 0, reduceMotion: reduceMotion)
 
@@ -295,7 +296,8 @@ struct OnboardingView: View {
                 OnboardingCommandRail(
                     selectedPage: selectedPage,
                     primaryTitle: commandRailPrimaryTitle,
-                    primaryAction: performPagePrimaryAction
+                    primaryAction: performPagePrimaryAction,
+                    back: retreatPage
                 )
                 .onboardingReveal(isOnline: isOnline, index: 2, reduceMotion: reduceMotion)
             }
@@ -304,7 +306,7 @@ struct OnboardingView: View {
             .padding(.bottom, 12)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
-        .background(onboardingBackground)
+        .background(CyberTheme.void)
         .onAppear {
             guard !isOnline else { return }
             if reduceMotion {
@@ -338,24 +340,39 @@ private extension OnboardingView {
 
     var leftPane: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(selectedPage.headline)
-                    .font(.system(size: 32, weight: .black, design: .monospaced))
+                    .font(CapType.display)
                     .foregroundStyle(CyberTheme.text)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.60)
+                    .minimumScaleFactor(0.70)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(selectedPage.subtitle)
-                    .font(.callout.monospaced())
+                    .font(CapType.body)
                     .foregroundStyle(CyberTheme.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.74)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             pageControls
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    func welcomePoint(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(CapType.headline)
+                .foregroundStyle(CyberTheme.red)
+                .frame(width: 34, height: 34)
+                .background(CyberTheme.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(CapType.headline).foregroundStyle(CyberTheme.text)
+                Text(detail).font(CapType.caption).foregroundStyle(CyberTheme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     var leftPaneIdealWidth: CGFloat {
@@ -370,11 +387,17 @@ private extension OnboardingView {
     var pageControls: some View {
         switch selectedPage {
         case .welcome:
-            EmptyView()
+            VStack(alignment: .leading, spacing: 14) {
+                welcomePoint("arrow.counterclockwise.circle", "Always rolling", "The last \(settings.replayDurationSeconds)s of play stays ready to keep.")
+                welcomePoint("keyboard", "One key from your game", "Press \(settings.saveClipHotkey.compactDisplayValue) mid-match. No alt-tab.")
+                welcomePoint("scissors", "Cut & Mix", "Trim, fade and balance game and mic audio before you share.")
+            }
+            .padding(.top, 10)
         case .access:
             VStack(alignment: .leading, spacing: 8) {
                 OnboardingAccessRow(
                     title: "Screen Recording",
+                    detail: "Lets Capturely record your game window.",
                     status: readiness.screenRecordingStatus,
                     systemImage: "display",
                     actionTitle: permissionSummary.screenCaptureGranted ? nil : "Request",
@@ -383,6 +406,7 @@ private extension OnboardingView {
                 .accessibilityIdentifier("onboarding.access.screen-recording")
                 OnboardingAccessRow(
                     title: "System Audio",
+                    detail: "Saves game sound with each clip.",
                     status: settings.recordsSystemAudio ? .ready : .optional,
                     systemImage: "speaker.wave.2",
                     actionTitle: nil,
@@ -391,6 +415,7 @@ private extension OnboardingView {
                 .accessibilityIdentifier("onboarding.access.system-audio")
                 OnboardingAccessRow(
                     title: "Microphone",
+                    detail: "Adds your voice to saved clips.",
                     status: readiness.microphoneStatus,
                     systemImage: "mic",
                     actionTitle: permissionSummary.microphoneGranted ? nil : permissionSummary.microphoneActionTitle,
@@ -399,6 +424,7 @@ private extension OnboardingView {
                 .accessibilityIdentifier("onboarding.access.microphone")
                 OnboardingAccessRow(
                     title: "Notifications",
+                    detail: "Tells you when a clip is saved.",
                     status: readiness.notificationsStatus,
                     systemImage: "bell",
                     actionTitle: permissionSummary.notificationsGranted ? nil : permissionSummary.notificationsActionTitle,
@@ -428,6 +454,7 @@ private extension OnboardingView {
                 )
                 OnboardingAccessRow(
                     title: "Replay Engine",
+                    detail: "Keeps the replay buffer running.",
                     status: .armed,
                     systemImage: "record.circle",
                     actionTitle: nil,
@@ -435,6 +462,7 @@ private extension OnboardingView {
                 )
                 OnboardingAccessRow(
                     title: "Storage",
+                    detail: "Clips are saved to your chosen folder.",
                     status: .ready,
                     systemImage: "externaldrive",
                     actionTitle: nil,
@@ -445,23 +473,7 @@ private extension OnboardingView {
     }
 
     var clipPreview: some View {
-        OnboardingClipPreviewStack(page: selectedPage, reduceMotion: reduceMotion)
-    }
-
-    var onboardingBackground: some View {
-        CyberTheme.void
-            .overlay(
-                LinearGradient(
-                    colors: [
-                        CyberTheme.panel.opacity(0.72),
-                        CyberTheme.void,
-                        CyberTheme.void
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .overlay(CyberScanlines().opacity(0.07))
+        OnboardingClipPreviewStack(page: selectedPage)
     }
 
     var currentPreset: CapturePreset {
@@ -545,16 +557,13 @@ private extension OnboardingView {
 
     var saveLocationControls: some View {
         HStack(spacing: 8) {
-            Button("Pick Folder", action: chooseClipLibrary)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .tint(CyberTheme.red)
+            Button("Pick folder", action: chooseClipLibrary)
+                .buttonStyle(CyberButtonStyle(tone: .secondary))
                 .accessibilityLabel("Pick save location")
                 .accessibilityIdentifier("onboarding.replay.storage.pick")
                 .help("Choose where saved clips are stored")
-            Button("Use Default", action: resetClipLibrary)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            Button("Use default", action: resetClipLibrary)
+                .buttonStyle(CyberButtonStyle(tone: .ghost))
                 .accessibilityLabel("Reset save location")
                 .accessibilityIdentifier("onboarding.replay.storage.reset")
                 .help("Use the default clip folder")
@@ -623,32 +632,11 @@ struct OnboardingHeroButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.headline.weight(.black).monospaced())
-                .textCase(.uppercase)
-                .tracking(1.0)
-                .foregroundStyle(tone == .primary ? CyberTheme.text : CyberTheme.muted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .padding(.horizontal, 24)
-                .frame(minHeight: 44)
-                .background(heroBackground(isPressed: false))
-                .contentShape(CutCornerRectangle(cut: 9))
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        .buttonStyle(CyberButtonStyle(tone: tone == .primary ? .primary : .secondary))
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityIdentifier)
         .help(title)
-    }
-
-    private func heroBackground(isPressed: Bool) -> some View {
-        CutCornerRectangle(cut: 9)
-            .fill(tone == .primary ? CyberTheme.red.opacity(isPressed ? 0.86 : 0.72) : CyberTheme.void.opacity(0.62))
-            .overlay(
-                CutCornerRectangle(cut: 9)
-                    .stroke(tone == .primary ? CyberTheme.red.opacity(0.92) : CyberTheme.dim.opacity(0.92), lineWidth: 1)
-            )
-            .shadow(color: tone == .primary ? CyberTheme.red.opacity(0.28) : .clear, radius: 12, x: 0, y: 0)
     }
 }
 
@@ -660,6 +648,14 @@ private extension View {
                 reduceMotion ? nil : .smooth(duration: 0.38, extraBounce: 0).delay(Double(index) * 0.07),
                 value: isOnline
             )
+    }
+
+    /// Flat rounded tile on the panel colour. No outline, no shadow.
+    func onboardingTile(cornerRadius: CGFloat = 12) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(CyberTheme.panel)
+        )
     }
 }
 
@@ -673,44 +669,22 @@ struct OnboardingStepRail: View {
                 Button {
                     selectPage(page)
                 } label: {
-                    HStack(spacing: 8) {
-                        Text(page.number)
-                            .font(.system(size: 22, weight: .black, design: .monospaced))
-                            .foregroundStyle(isSelected(page) ? CyberTheme.red : CyberTheme.dim)
-                            .lineLimit(1)
-                        Text(page.rawValue.uppercased())
-                            .font(.caption.weight(.heavy).monospaced())
-                            .tracking(0.8)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Capsule()
+                            .fill(isReached(page) ? CyberTheme.red : CyberTheme.panelRaised)
+                            .frame(height: 6)
+                        Text(page.title)
+                            .font(CapType.label)
                             .foregroundStyle(isSelected(page) ? CyberTheme.text : CyberTheme.muted)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.76)
-                        Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 14)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .background(
-                        CutCornerRectangle(cut: 9)
-                            .fill(isSelected(page) ? CyberTheme.panelRaised : CyberTheme.panel.opacity(0.42))
-                            .overlay(
-                                CutCornerRectangle(cut: 9)
-                                    .stroke(isSelected(page) ? CyberTheme.red.opacity(0.85) : CyberTheme.deepRed.opacity(0.38), lineWidth: 1)
-                            )
-                            .overlay(alignment: .bottomLeading) {
-                                if isSelected(page) {
-                                    Rectangle()
-                                        .fill(CyberTheme.red)
-                                        .frame(height: 3)
-                                        .padding(.horizontal, 26)
-                                }
-                            }
-                    )
-                    .shadow(color: isSelected(page) ? CyberTheme.red.opacity(0.20) : .clear, radius: 12, x: 0, y: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .contentShape(CutCornerRectangle(cut: 9))
                 .accessibilityAddTraits(isSelected(page) ? .isSelected : [])
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(page.number) \(page.rawValue)")
+                .accessibilityLabel(page.title)
                 .accessibilityIdentifier("onboarding.step.\(page.rawValue.lowercased())")
                 .help(page.title)
             }
@@ -720,34 +694,48 @@ struct OnboardingStepRail: View {
     private func isSelected(_ page: OnboardingPage) -> Bool {
         selectedPage == page
     }
+
+    /// Filled studs mark the current step and every step already passed.
+    private func isReached(_ page: OnboardingPage) -> Bool {
+        let current = OnboardingPage.allCases.firstIndex(of: selectedPage) ?? 0
+        let index = OnboardingPage.allCases.firstIndex(of: page) ?? 0
+        return index <= current
+    }
 }
 
 struct OnboardingAccessRow: View {
     var title: String
+    var detail: String
     var status: OnboardingReadiness.ItemStatus
     var systemImage: String
     var actionTitle: String?
     var action: () -> Void
 
     var body: some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 12) {
             Image(systemName: systemImage)
-                .font(.title3.weight(.medium))
+                .font(CapType.headline)
                 .foregroundStyle(CyberTheme.red)
-                .frame(width: 28)
-            Text(title.uppercased())
-                .font(.subheadline.weight(.heavy).monospaced())
-                .tracking(0.7)
-                .foregroundStyle(CyberTheme.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .frame(width: 32, height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(CyberTheme.panelRaised)
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(CapType.headline)
+                    .foregroundStyle(CyberTheme.text)
+                    .lineLimit(1)
+                Text(detail)
+                    .font(CapType.caption)
+                    .foregroundStyle(CyberTheme.muted)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer(minLength: 8)
             if let actionTitle {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .tint(CyberTheme.deepRed)
+                    .buttonStyle(CyberButtonStyle(tone: .secondary))
                     .accessibilityLabel("\(actionTitle) \(title)")
                     .accessibilityIdentifier("onboarding.access.\(identifierSlug(title)).action")
                     .help(actionTitle)
@@ -755,9 +743,9 @@ struct OnboardingAccessRow: View {
                 OnboardingStatusChip(status: status)
             }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 42)
-        .background(OnboardingCutPanel(isHot: status == .required))
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onboardingTile()
     }
 
     private func identifierSlug(_ value: String) -> String {
@@ -796,57 +784,32 @@ struct OnboardingSegmentedControl<Value: Hashable>: View {
     var select: (Value) -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+        HStack(spacing: 2) {
+            ForEach(options) { option in
                 Button {
                     select(option.value)
                 } label: {
                     Text(option.title)
-                        .font(.caption.weight(.heavy).monospaced())
-                        .foregroundStyle(isSelected(option) ? CyberTheme.text : CyberTheme.muted)
+                        .font(CapType.label)
+                        .foregroundStyle(isSelected(option) ? CyberTheme.onAccent : CyberTheme.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
-                        .frame(maxWidth: .infinity, minHeight: 32)
-                        .contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .background(segmentBackground(isSelected: isSelected(option)))
-                .onTapGesture {
-                    select(option.value)
-                }
+                .background(Capsule().fill(isSelected(option) ? CyberTheme.red : Color.clear))
                 .accessibilityLabel(option.title)
                 .accessibilityAddTraits(isSelected(option) ? .isSelected : [])
-
-                if index < options.count - 1 {
-                    Rectangle()
-                        .fill(CyberTheme.deepRed.opacity(0.38))
-                        .frame(width: 1, height: 18)
-                }
             }
         }
-        .padding(2)
-        .background(
-            CutCornerRectangle(cut: 7)
-                .fill(CyberTheme.void.opacity(0.74))
-                .overlay(
-                    CutCornerRectangle(cut: 7)
-                        .stroke(CyberTheme.deepRed.opacity(0.55), lineWidth: 1)
-                )
-        )
-        .contentShape(CutCornerRectangle(cut: 7))
+        .padding(3)
+        .background(Capsule().fill(CyberTheme.panel))
+        .contentShape(Capsule())
     }
 
     private func isSelected(_ option: OnboardingSegmentedOption<Value>) -> Bool {
         option.value == selection
-    }
-
-    private func segmentBackground(isSelected: Bool) -> some View {
-        CutCornerRectangle(cut: 5)
-            .fill(isSelected ? CyberTheme.red.opacity(0.82) : Color.clear)
-            .overlay(
-                CutCornerRectangle(cut: 5)
-                    .stroke(isSelected ? CyberTheme.red.opacity(0.90) : Color.clear, lineWidth: 1)
-            )
     }
 }
 
@@ -859,23 +822,22 @@ struct OnboardingReplayGroupDetail: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: group.systemImage)
-                    .font(.title3.weight(.medium))
+                    .font(CapType.headline)
                     .foregroundStyle(CyberTheme.red)
                     .frame(width: 24)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
-                        Text(group.rawValue.uppercased())
-                            .font(.caption.weight(.heavy).monospaced())
-                            .tracking(0.7)
+                        Text(group.rawValue)
+                            .font(CapType.headline)
                             .foregroundStyle(CyberTheme.text)
                         Text(value)
-                            .font(.caption2.weight(.semibold).monospaced())
+                            .font(CapType.label)
                             .foregroundStyle(CyberTheme.muted)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     Text(group.detail)
-                        .font(.caption2.monospaced())
+                        .font(CapType.caption)
                         .foregroundStyle(CyberTheme.muted)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -884,34 +846,28 @@ struct OnboardingReplayGroupDetail: View {
             }
             controls
         }
-        .padding(10)
-        .background(OnboardingCutPanel(isHot: true))
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onboardingTile()
     }
 }
 
 struct OnboardingClipPreviewStack: View {
     var page: OnboardingPage
-    var reduceMotion: Bool
 
     var body: some View {
         VStack(spacing: 12) {
             OnboardingClipCard(
                 size: .large,
                 timestamp: page == .ready ? "00:00:47" : "00:00:23",
-                overlayTitle: page == .ready ? "VICTORY" : nil,
-                overlaySubtitle: page == .ready ? "CLIP SAVED" : nil,
-                accentIndex: pageIndex,
-                reduceMotion: reduceMotion
+                overlayTitle: page == .ready ? "Victory" : nil,
+                overlaySubtitle: page == .ready ? "Clip saved" : nil
             )
             HStack(spacing: 12) {
-                OnboardingClipCard(size: .small, timestamp: "00:00:18", overlayTitle: nil, overlaySubtitle: nil, accentIndex: pageIndex + 1, reduceMotion: reduceMotion)
-                OnboardingClipCard(size: .small, timestamp: "00:00:31", overlayTitle: nil, overlaySubtitle: nil, accentIndex: pageIndex + 2, reduceMotion: reduceMotion)
+                OnboardingClipCard(size: .small, timestamp: "00:00:18", overlayTitle: nil, overlaySubtitle: nil)
+                OnboardingClipCard(size: .small, timestamp: "00:00:31", overlayTitle: nil, overlaySubtitle: nil)
             }
         }
-    }
-
-    private var pageIndex: Int {
-        OnboardingPage.allCases.firstIndex(of: page) ?? 0
     }
 }
 
@@ -925,178 +881,70 @@ struct OnboardingClipCard: View {
     var timestamp: String
     var overlayTitle: String?
     var overlaySubtitle: String?
-    var accentIndex: Int
-    var reduceMotion: Bool
 
     var body: some View {
-        ZStack {
-            clipGradient
-            CyberScanlines().opacity(0.08)
-            if !reduceMotion {
-                OnboardingClipScanLine()
-                    .opacity(size == .large ? 0.22 : 0.12)
-            }
-            bracketOverlay
-            VStack {
-                HStack(alignment: .top) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(CyberTheme.red)
-                            .frame(width: 7, height: 7)
-                        Text("REC")
-                            .font(.caption.weight(.black).monospaced())
-                            .tracking(1.0)
-                            .foregroundStyle(CyberTheme.red)
-                    }
-                    Spacer()
-                    Text(timestamp)
-                        .font(.caption.weight(.medium).monospaced())
-                        .foregroundStyle(CyberTheme.text)
+        let corner: CGFloat = size == .large ? 18 : 12
+        VStack {
+            HStack(alignment: .top) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(CyberTheme.red)
+                        .frame(width: 7, height: 7)
+                    Text("Rec")
+                        .font(CapType.label)
+                        .foregroundStyle(CyberTheme.red)
                 }
                 Spacer()
-                if let overlayTitle {
-                    VStack(spacing: 4) {
-                        Text(overlayTitle)
-                            .font(.system(size: size == .large ? 42 : 20, weight: .black, design: .monospaced))
-                            .tracking(2.0)
-                            .foregroundStyle(CyberTheme.red)
+                Text(timestamp)
+                    .font(CapType.label.monospacedDigit())
+                    .foregroundStyle(CyberTheme.text)
+            }
+            Spacer()
+            if let overlayTitle {
+                VStack(spacing: 4) {
+                    Text(overlayTitle)
+                        .font(size == .large ? CapType.display : CapType.headline)
+                        .foregroundStyle(CyberTheme.red)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.56)
+                    if let overlaySubtitle {
+                        Text(overlaySubtitle)
+                            .font(CapType.label)
+                            .foregroundStyle(CyberTheme.text.opacity(0.86))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.56)
-                        if let overlaySubtitle {
-                            Text(overlaySubtitle)
-                                .font(.caption.weight(.heavy).monospaced())
-                                .tracking(2.0)
-                                .foregroundStyle(CyberTheme.text.opacity(0.86))
-                                .lineLimit(1)
-                        }
                     }
-                    .padding(.bottom, size == .large ? 18 : 6)
                 }
-                Spacer()
-                HStack {
-                    Image(systemName: "video")
-                    Text("4K")
-                    Spacer()
-                    OnboardingSignalBars()
-                }
-                .font(.caption.weight(.medium).monospaced())
-                .foregroundStyle(CyberTheme.text.opacity(0.82))
+                .padding(.bottom, size == .large ? 14 : 4)
             }
-            .padding(size == .large ? 14 : 9)
+            Spacer()
+            HStack {
+                Image(systemName: "video")
+                Text("4K")
+                Spacer()
+            }
+            .font(CapType.label)
+            .foregroundStyle(CyberTheme.muted)
         }
+        .padding(size == .large ? 14 : 9)
         .frame(maxWidth: .infinity)
         .frame(height: size == .large ? 150 : 62)
-        .clipShape(CutCornerRectangle(cut: size == .large ? 13 : 8))
-        .overlay(
-            CutCornerRectangle(cut: size == .large ? 13 : 8)
-                .stroke(CyberTheme.red.opacity(size == .large ? 0.72 : 0.62), lineWidth: 1)
+        .background(
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(CyberTheme.panel)
         )
-        .shadow(color: CyberTheme.shadow.opacity(0.58), radius: 14, x: 0, y: 9)
-    }
-
-    private var clipGradient: some View {
-        let palettes: [[Color]] = [
-            [CyberTheme.void, CyberTheme.deepRed.opacity(0.78), Color(red: 0.02, green: 0.10, blue: 0.16)],
-            [CyberTheme.void, Color(red: 0.12, green: 0.02, blue: 0.04), Color(red: 0.04, green: 0.10, blue: 0.16)],
-            [Color(red: 0.02, green: 0.02, blue: 0.03), CyberTheme.red.opacity(0.44), Color(red: 0.01, green: 0.09, blue: 0.12)]
-        ]
-        return LinearGradient(
-            colors: palettes[accentIndex % palettes.count],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay(
-            RadialGradient(
-                colors: [CyberTheme.red.opacity(0.38), .clear],
-                center: .bottomTrailing,
-                startRadius: 10,
-                endRadius: 220
-            )
-        )
-    }
-
-    private var bracketOverlay: some View {
-        GeometryReader { proxy in
-            let length = min(proxy.size.width, proxy.size.height) * 0.13
-            ZStack {
-                CornerBracket(corner: .topLeading, length: length)
-                CornerBracket(corner: .topTrailing, length: length)
-                CornerBracket(corner: .bottomLeading, length: length)
-                CornerBracket(corner: .bottomTrailing, length: length)
-            }
-            .foregroundStyle(CyberTheme.text.opacity(0.42))
-        }
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
 }
 
+/// Retired from the layout with the viewfinder styling. Kept because OnboardingViewTests
+/// checks that it never animates continuously.
 struct OnboardingClipScanLine: View {
     nonisolated static let usesContinuousAnimation = false
 
     var body: some View {
-        GeometryReader { proxy in
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: [.clear, CyberTheme.red.opacity(0.85), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .frame(width: max(proxy.size.width * 0.22, 42))
-                .offset(x: proxy.size.width * 0.38)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-struct OnboardingSignalBars: View {
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(0..<5, id: \.self) { index in
-                Rectangle()
-                    .fill(index < 4 ? CyberTheme.text.opacity(0.82) : CyberTheme.dim)
-                    .frame(width: 3, height: CGFloat(5 + index * 3))
-            }
-        }
-    }
-}
-
-struct CornerBracket: View {
-    enum Corner {
-        case topLeading
-        case topTrailing
-        case bottomLeading
-        case bottomTrailing
-    }
-
-    var corner: Corner
-    var length: CGFloat
-
-    var body: some View {
-        GeometryReader { proxy in
-            Path { path in
-                let inset: CGFloat = 10
-                switch corner {
-                case .topLeading:
-                    path.move(to: CGPoint(x: inset, y: inset + length))
-                    path.addLine(to: CGPoint(x: inset, y: inset))
-                    path.addLine(to: CGPoint(x: inset + length, y: inset))
-                case .topTrailing:
-                    path.move(to: CGPoint(x: proxy.size.width - inset - length, y: inset))
-                    path.addLine(to: CGPoint(x: proxy.size.width - inset, y: inset))
-                    path.addLine(to: CGPoint(x: proxy.size.width - inset, y: inset + length))
-                case .bottomLeading:
-                    path.move(to: CGPoint(x: inset, y: proxy.size.height - inset - length))
-                    path.addLine(to: CGPoint(x: inset, y: proxy.size.height - inset))
-                    path.addLine(to: CGPoint(x: inset + length, y: proxy.size.height - inset))
-                case .bottomTrailing:
-                    path.move(to: CGPoint(x: proxy.size.width - inset - length, y: proxy.size.height - inset))
-                    path.addLine(to: CGPoint(x: proxy.size.width - inset, y: proxy.size.height - inset))
-                    path.addLine(to: CGPoint(x: proxy.size.width - inset, y: proxy.size.height - inset - length))
-                }
-            }
-            .stroke(style: StrokeStyle(lineWidth: 1, lineCap: .square, lineJoin: .miter))
-        }
+        Capsule()
+            .fill(CyberTheme.red)
+            .allowsHitTesting(false)
     }
 }
 
@@ -1105,19 +953,11 @@ struct OnboardingStatusChip: View {
 
     var body: some View {
         Text(status.rawValue)
-            .font(.caption2.weight(.black).monospaced())
-            .tracking(0.8)
+            .font(CapType.caption.weight(.semibold))
             .foregroundStyle(foreground)
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                CutCornerRectangle(cut: 5)
-                    .fill(background)
-                    .overlay(
-                        CutCornerRectangle(cut: 5)
-                            .stroke(foreground.opacity(0.70), lineWidth: 1)
-                    )
-            )
+            .padding(.vertical, 3)
+            .background(Capsule().fill(background))
     }
 
     private var foreground: Color {
@@ -1134,30 +974,12 @@ struct OnboardingStatusChip: View {
     private var background: Color {
         switch status {
         case .required:
-            return CyberTheme.deepRed.opacity(0.52)
+            return CyberTheme.warning.opacity(0.16)
         case .ready, .armed:
-            return CyberTheme.success.opacity(0.13)
+            return CyberTheme.success.opacity(0.16)
         case .optional, .later:
-            return CyberTheme.void.opacity(0.64)
+            return CyberTheme.panelRaised
         }
-    }
-}
-
-struct OnboardingCutPanel: View {
-    var isHot: Bool = false
-
-    var body: some View {
-        CutCornerRectangle(cut: 8)
-            .fill(CyberTheme.void.opacity(isHot ? 0.62 : 0.48))
-            .overlay(
-                CutCornerRectangle(cut: 8)
-                    .stroke((isHot ? CyberTheme.red : CyberTheme.deepRed).opacity(isHot ? 0.74 : 0.48), lineWidth: 1)
-            )
-            .background(
-                CutCornerRectangle(cut: 8)
-                    .fill(CyberTheme.deepRed.opacity(isHot ? 0.22 : 0.12))
-                    .offset(x: 3, y: 3)
-            )
     }
 }
 
@@ -1165,9 +987,17 @@ struct OnboardingCommandRail: View {
     var selectedPage: OnboardingPage
     var primaryTitle: String?
     var primaryAction: () -> Void
+    var back: (() -> Void)? = nil
 
+    /// Back always sits on the left and the next step on the right, so the eye and pointer learn one spot.
     var body: some View {
         HStack(spacing: 12) {
+            if let back, selectedPage != .welcome {
+                Button("Back", systemImage: "chevron.left", action: back)
+                    .buttonStyle(CyberButtonStyle(tone: .ghost))
+                    .accessibilityIdentifier("onboarding.nav.back")
+            }
+            Spacer(minLength: 0)
             if let primaryTitle {
                 if selectedPage == .welcome {
                     OnboardingHeroButton(
@@ -1177,21 +1007,13 @@ struct OnboardingCommandRail: View {
                         action: primaryAction
                     )
                     .keyboardShortcut(.defaultAction)
-                    Spacer(minLength: 0)
                 } else {
-                    Spacer(minLength: 0)
                     Button(primaryTitle, action: primaryAction)
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.large)
-                        .tint(CyberTheme.red)
-                        .font(.caption.weight(.heavy).monospaced())
+                        .buttonStyle(CyberButtonStyle(tone: .primary))
                         .accessibilityIdentifier("onboarding.nav.primary")
                         .help(primaryTitle)
                         .keyboardShortcut(.defaultAction)
                 }
-            } else {
-                Spacer(minLength: 0)
             }
         }
     }

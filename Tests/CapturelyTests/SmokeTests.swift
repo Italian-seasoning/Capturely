@@ -157,9 +157,25 @@ import Testing
     #expect(CapturelyWindowMetrics.sidebarIdealWidth == 72)
 }
 
-@Test func scanlineRendererUsesOneRowEveryFivePoints() {
-    #expect(CyberScanlines.rowCount(for: 0) == 1)
-    #expect(CyberScanlines.rowCount(for: 25) == 5)
+@Test func replayTapeShowsOneStudPerSecondUpToAMinute() {
+    #expect(ReplayTape.studCount(capacitySeconds: 30) == 30)
+    #expect(ReplayTape.studCount(capacitySeconds: 120) == 60)
+    #expect(ReplayTape.studCount(capacitySeconds: 0) == 1)
+    #expect(ReplayTape.filledStuds(bufferedSeconds: 0, capacitySeconds: 60) == 0)
+    #expect(ReplayTape.filledStuds(bufferedSeconds: 59.9, capacitySeconds: 60) == 59)
+    #expect(ReplayTape.filledStuds(bufferedSeconds: 60, capacitySeconds: 120) == 30)
+    #expect(ReplayTape.filledStuds(bufferedSeconds: 500, capacitySeconds: 60) == 60)
+}
+
+@Test func knitBandHasGreenRibAndASymmetricCreamDiamond() {
+    let green = 0x2B6B48, cream = 0xFFF1D6
+    #expect(KnitBand.stitchColor(row: 0, column: 5, rows: 7) == green)
+    #expect(KnitBand.stitchColor(row: 6, column: 5, rows: 7) == green)
+    #expect(KnitBand.stitchColor(row: 3, column: 3, rows: 7) == cream) // diamond waist
+    #expect(KnitBand.stitchColor(row: 2, column: 4, rows: 7) == KnitBand.stitchColor(row: 4, column: 4, rows: 7))
+    #expect(KnitBand.stitchColor(row: 1, column: 5, rows: 7) == cream) // diamond tip
+    #expect(KnitBand.stitchColor(row: 3, column: 9, rows: 7) == cream) // snow cross arm
+    #expect(KnitBand.stitchColor(row: 3, column: 2, rows: 7) != cream) // gap keeps motifs apart
 }
 
 @Test func compactQuickSettingTilesDoNotRepeatSidebarOrHeroStatus() {

@@ -28,6 +28,54 @@ final class CaptureBackend: ObservableObject {
     @Published private(set) var libraryMessage: String?
     @Published var editingClip: Clip?
     @Published private(set) var lastBookmarkAt: Date?
+    /// Stopwatch start for the current match; FrameBar shows it beside the stop-time countdown.
+    @Published private(set) var matchStartedAt: Date?
+    var gamePID: pid_t? {
+        guard let pid = currentMatch?.processIdentifier, pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+        return pid
+    }
+
+    func resetMatchTimer() {
+        matchStartedAt = Date()
+        publishMatchTimer()
+    }
+
+    /// `time` is a picked clock time; nil clears the countdown.
+    func setMatchDeadline(_ time: Date?) {
+        settings.matchDeadline = time.map { AppSettings.nextOccurrence(of: $0) }
+        scheduleSettingsSave()
+        publishMatchTimer()
+        let deadline = settings.activeMatchDeadline()
+        Task { await notificationService.scheduleDeadline(deadline) }
+    }
+
+    /// Quitting stops the stopwatch in FrameBar but keeps the planned stop time.
+    func publishMatchTimerForQuit() {
+        MatchTimerBridge.publishSynchronously(MatchTimerState(deadline: settings.activeMatchDeadline()?.timeIntervalSince1970))
+    }
+
+    private func publishMatchTimer() {
+        MatchTimerBridge.publish(MatchTimerState(
+            startedAt: matchStartedAt?.timeIntervalSince1970,
+            deadline: settings.activeMatchDeadline()?.timeIntervalSince1970
+        ))
+    }
+
+    private func updateMatchClock(previous: RunningGameMatch?, next: RunningGameMatch?, manuallyRequested: Bool) {
+        let started: Date?
+        if next == nil {
+            started = nil
+        } else if previous?.processIdentifier != next?.processIdentifier, settings.automaticGameSessions || manuallyRequested {
+            started = Date()
+        } else if manuallyRequested, matchStartedAt == nil {
+            started = Date()
+        } else {
+            return
+        }
+        guard started != matchStartedAt else { return }
+        matchStartedAt = started
+        publishMatchTimer()
+    }
 
     func bookmarkMoment() {
         guard captureCoordinator.bookmark() else { return }
@@ -63,6 +111,7 @@ final class CaptureBackend: ObservableObject {
     private var hasActivatedCaptureRuntime = false
     private var isPerformanceFallbackActive = false
     private var isStartingManualCapture = false
+    private var isAudioPresentationActive = true
 
     init(
         appPaths: AppPaths = AppPaths(),
@@ -92,11 +141,11 @@ final class CaptureBackend: ObservableObject {
         }
         replayWriter.onAudioMonitorUpdated = { [weak self] in
             Task { @MainActor in
-                self?.updateHealthOnly(lastError: self?.lastError)
+                self?.audioMonitorDidUpdate()
             }
         }
         replayWriter.onMicrophoneLevelUpdated = { [weak self] in
-            Task { @MainActor in self?.updateHealthOnly(lastError: self?.lastError) }
+            Task { @MainActor in self?.microphoneLevelDidUpdate() }
         }
     }
 
@@ -108,6 +157,9 @@ final class CaptureBackend: ObservableObject {
         do {
             settings = try appSettingsStore.load()
             configureReplayRetention()
+            publishMatchTimer()
+            let deadline = settings.activeMatchDeadline()
+            Task { await notificationService.scheduleDeadline(deadline) }
             games = ApplicationScanner.merge(existing: Self.defaultGames, incoming: try gameRegistryStore.load())
             try gameRegistryStore.save(games)
             clips = try await clipIndexStore.loadAsync()
@@ -495,7 +547,7 @@ final class CaptureBackend: ObservableObject {
         }
     }
 
-    func saveEditedClip(_ source: Clip, start: Double, end: Double, gains: [Double]) async throws {
+    func saveEditedClip(_ source: Clip, start: Double, end: Double, gains: [Double], fadeIn: Double = 0, fadeOut: Double = 0) async throws {
         guard !isLibraryBusy, !isSaveInProgress else { throw ClipEditorError.busy }
         isLibraryBusy = true
         defer { isLibraryBusy = false }
@@ -503,7 +555,7 @@ final class CaptureBackend: ObservableObject {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             let output = folder.appendingPathComponent("clip.mov")
-            try await ClipEditor.export(source: source.editableSourceURL ?? source.clipURL, output: output, start: start, end: end, gains: gains)
+            try await ClipEditor.export(source: source.editableSourceURL ?? source.clipURL, output: output, start: start, end: end, gains: gains, fadeIn: fadeIn, fadeOut: fadeOut)
             let thumbnail = folder.appendingPathComponent("thumbnail.jpg")
             try? await VideoThumbnailGenerator().generateThumbnail(for: output, outputURL: thumbnail)
             var clip = Clip(id: UUID(), gameID: source.gameID, gameName: source.gameName,
@@ -576,6 +628,7 @@ final class CaptureBackend: ObservableObject {
     }
 
     private func handleMatchChanged(_ match: RunningGameMatch?, manuallyRequested: Bool = false) async {
+        updateMatchClock(previous: currentMatch, next: match, manuallyRequested: manuallyRequested)
         guard !isManualCaptureActive else {
             currentMatch = match
             return
@@ -639,6 +692,7 @@ final class CaptureBackend: ObservableObject {
         hasReportedBufferReady = false
         isPerformanceFallbackActive = false
         isManualCaptureActive = true
+        if matchStartedAt == nil { matchStartedAt = Date(); publishMatchTimer() }
 
         let game = manualCaptureGame
         let match = RunningGameMatch(
@@ -750,6 +804,8 @@ final class CaptureBackend: ObservableObject {
         }
         let preset = activeCapturePreset(for: game)
         let replayDurationSeconds = duration.map(TimeInterval.init) ?? replayDurationSecondsForSave(capturedAt: capturedAt, preset: preset)
+        // Feedback before composing: the save itself can take seconds on long buffers.
+        NotificationCenter.default.post(name: .capturelyReplaySaving, object: Int(min(replayDurationSeconds, status.bufferDurationSeconds > 0 ? status.bufferDurationSeconds : replayDurationSeconds)))
 
         do {
             status = RecordingDisplayStatus(
@@ -771,6 +827,9 @@ final class CaptureBackend: ObservableObject {
                 audioGain: audioOutputGain(for: preset),
                 keepsEditableAudio: settings.keepsEditableAudio
             )
+            NotificationCenter.default.post(name: .capturelyReplaySaved, object: clip)
+            let savedSeconds = clip.durationSeconds, gameName = game.displayName
+            Task { [notificationService] in try? await notificationService.notifyClipSaved(gameName: gameName, seconds: savedSeconds) }
             if settings.logsGameProcess {
                 let url = clip.folderURL.appendingPathComponent("process-log.csv")
                 do {
@@ -789,18 +848,18 @@ final class CaptureBackend: ObservableObject {
             lastSaveResult = .saved(clip)
             lastSuccessfulSaveCapturedAt = capturedAt
             lastError = nil
-            NotificationCenter.default.post(name: .capturelyReplaySaved, object: clip)
             updateDerivedState(windowTitle: currentMatch?.detectedAppName, isWindowLocked: captureCoordinator.state.isRecording)
-            try? await notificationService.notifyClipSaved(gameName: game.displayName)
             await enforceLibraryLimit(protecting: clip.id)
         } catch CaptureCoordinatorError.noReplaySegmentsAvailable {
             lastSaveResult = .failed("Replay buffer is empty")
+            NotificationCenter.default.post(name: .capturelyReplaySaveFailed, object: "Replay buffer is empty")
             record(.init(kind: .saveFailed, message: "Save failed: replay buffer is empty"))
             _ = try? writeDiagnosticsReport(prefix: "Capturely-SaveFailure")
             updateDerivedState(windowTitle: currentMatch?.detectedAppName, isWindowLocked: captureCoordinator.state.isRecording)
         } catch {
             lastSaveResult = .failed(error.localizedDescription)
             lastError = error.localizedDescription
+            NotificationCenter.default.post(name: .capturelyReplaySaveFailed, object: error.localizedDescription)
             record(.init(kind: .saveFailed, message: "Save failed: \(error.localizedDescription)"))
             _ = try? writeDiagnosticsReport(prefix: "Capturely-SaveFailure")
             captureFailed(error.localizedDescription, windowTitle: currentMatch?.detectedAppName)
@@ -865,16 +924,43 @@ final class CaptureBackend: ObservableObject {
         updateHealthOnly(lastError: message)
     }
 
-    private func updateHealthOnly(lastError: String?) {
+    func setAudioPresentationActive(_ active: Bool) {
+        guard isAudioPresentationActive != active else { return }
+        isAudioPresentationActive = active
+        if active {
+            updateDerivedState(windowTitle: currentMatch?.detectedAppName, isWindowLocked: captureCoordinator.state.isRecording)
+            updateMicrophoneSignal(publishLevel: true)
+        }
+    }
+
+    func audioMonitorDidUpdate() {
+        guard isAudioPresentationActive else { return }
+        updateHealthOnly(lastError: lastError)
+    }
+
+    /// Runs ~10x/s; rebuilding `health` here re-rendered the whole window, so only the level is published.
+    func microphoneLevelDidUpdate() {
+        if isAudioPresentationActive {
+            updateMicrophoneSignal(publishLevel: true)
+        } else if settings.reactionClippingEnabled {
+            updateMicrophoneSignal(publishLevel: false)
+        }
+    }
+
+    private func updateMicrophoneSignal(publishLevel: Bool) {
         let signal = captureCoordinator.replaySegmentWriter.microphoneSignal
         let now = ProcessInfo.processInfo.systemUptime
         let level = captureCoordinator.state.isRecording && now - signal.sampledAt < 1.5 ? signal.level : 0
-        if microphoneLevel != level { microphoneLevel = level }
+        if publishLevel, microphoneLevel != level { microphoneLevel = level }
         if reactionDetector.shouldClip(level: signal.level, sampledAt: signal.sampledAt, now: now,
             threshold: settings.reactionThreshold, cooldown: settings.reactionCooldownSeconds,
             eligible: settings.reactionClippingEnabled && settings.recordsMicrophone && status.canSaveClip && !isLibraryBusy && !isSaveInProgress) {
             saveClipRequested()
         }
+    }
+
+    private func updateHealthOnly(lastError: String?) {
+        updateMicrophoneSignal(publishLevel: isAudioPresentationActive)
         let metrics = captureCoordinator.replaySegmentWriter.healthMetrics
         let locked = captureCoordinator.state.locksCaptureConfiguration
         if isCaptureConfigurationLocked != locked { isCaptureConfigurationLocked = locked }
@@ -938,6 +1024,7 @@ final class CaptureBackend: ObservableObject {
 
     private func checkCaptureHealth() async {
         captureCoordinator.frameBarPlugin.sample(pid: settings.logsGameProcess && captureCoordinator.state.isRecording ? currentMatch?.processIdentifier : nil, performance: health.performance)
+        // Retries a failed or dropped exclusion update; returns at once when FrameBar is unchanged.
         await captureCoordinator.refreshFrameBarExclusion()
         updateDerivedState(windowTitle: currentMatch?.detectedAppName, isWindowLocked: captureCoordinator.state.isRecording)
         resourceUsage = resourceSampler.sample(performance: health.performance, recording: captureCoordinator.state.isRecording)

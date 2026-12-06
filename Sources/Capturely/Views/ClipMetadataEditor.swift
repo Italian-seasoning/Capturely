@@ -17,9 +17,9 @@ struct ClipMetadataEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("CLIP DETAILS")
-                .font(.headline.monospaced())
-                .foregroundStyle(CyberTheme.red)
+            Text("Clip details")
+                .font(CapType.title)
+                .foregroundStyle(CyberTheme.text)
 
             TextField("Title", text: $title)
                 .accessibilityLabel("Clip title")
@@ -28,12 +28,13 @@ struct ClipMetadataEditor: View {
                 .accessibilityLabel("Clip tags")
 
             Text("Use commas between tags.")
-                .font(.caption)
+                .font(CapType.caption)
                 .foregroundStyle(CyberTheme.muted)
 
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .buttonStyle(CyberButtonStyle(tone: .secondary))
                 Button("Save") {
                     save(
                         ClipLibraryQuery.normalizedTitle(title),
@@ -41,6 +42,7 @@ struct ClipMetadataEditor: View {
                     )
                     dismiss()
                 }
+                .buttonStyle(CyberButtonStyle(tone: .primary))
                 .keyboardShortcut(.defaultAction)
             }
         }

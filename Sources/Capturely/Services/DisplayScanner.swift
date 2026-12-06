@@ -8,11 +8,13 @@ struct DisplayScanner {
         }
 
         return content.displays.enumerated().map { index, display in
-            CaptureDisplayOption(
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let dimensions = GameWindowResolver.pixelDimensions(contentRect: filter.contentRect, pointPixelScale: filter.pointPixelScale)
+            return CaptureDisplayOption(
                 displayID: display.displayID,
                 name: "Display \(index + 1)",
-                width: display.width,
-                height: display.height
+                width: dimensions.width,
+                height: dimensions.height
             )
         }
     }

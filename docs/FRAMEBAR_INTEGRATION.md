@@ -24,3 +24,14 @@ The 2026-10-10 update adds recording bookmarks, performance timelines, clip comp
 Live gameplay FPS recognition, physical ProMotion changes, first-frame overlay exclusion, subtitle playback on a real recorded clip and CPU during simultaneous recording/OCR still require runtime verification. The under-1% target applies to FrameBar, not Capturely's video encoder. A successful build alone does not establish these outcomes.
 
 2026-10-09 validation: FrameBar 18 tests passed; Capturely 131 tests passed. Both Release bundles build and are signature-verified. FrameBar averaged 0.05% of one core over a 20-second idle run with no active game/capture. The live Low Power Mode panel shows Adaptive. An installation fix replaces FrameBar's app bundle instead of merging it: leftover Debug dylibs had invalidated the installed Release resource seal. Permissions may still require re-enabling the stable signed build in macOS settings.
+
+## Match timer
+
+Capturely writes `~/Library/Application Support/FrameBar/capturely-timer.json`:
+`{"schemaVersion": 1, "startedAt": <unix seconds>?, "deadline": <unix seconds>?}`.
+`startedAt` is set when Roblox opens (with Auto-start on) or capture starts, cleared when the game quits, and
+restarted from the overlay or menu. `deadline` is the user's stop time from the Recording page's session strip.
+The file is removed when both are empty; on quit Capturely keeps only `deadline`. FrameBar reads it with its
+2-second sample while Roblox runs and shows `MATCH` / `OFF IN` (orange in the last 5 minutes, red once past) in
+its overlay. FrameBar ignores a start older than 12 h or a deadline more than 3 h past. Capturely also schedules
+system notifications 5 minutes before and at the deadline.

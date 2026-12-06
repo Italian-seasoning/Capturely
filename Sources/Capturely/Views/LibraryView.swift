@@ -36,23 +36,16 @@ struct LibraryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("LIBRARY")
-                        .font(.caption.monospaced().weight(.bold))
-                        .tracking(2)
-                        .foregroundStyle(CyberTheme.red)
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("The highlights.")
-                            .font(.system(size: 28, weight: .semibold))
-                            .tracking(-0.6)
-                        Spacer()
-                        Text("\(clips.count) SAVED")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(CyberTheme.muted)
-                    }
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Library")
+                        .font(CapType.title)
+                        .foregroundStyle(CyberTheme.text)
+                    Spacer()
+                    Text("\(clips.count) saved")
+                        .font(CapType.caption)
+                        .foregroundStyle(CyberTheme.muted)
                 }
-                .padding(.bottom, 12)
 
                 HStack(spacing: 10) {
                     TextField("Search clips", text: $search)
@@ -86,33 +79,17 @@ struct LibraryView: View {
                 }
 
                 if clips.isEmpty {
-                    CyberPanel(padding: 18, cut: 12, isHot: true) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Image(systemName: "film.stack")
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(CyberTheme.red)
-                            Text("NO CLIPS YET")
-                                .font(.title3.weight(.black).monospaced())
-                                .tracking(0.8)
-                            Text("Start capture, then use Save Replay or your configured hotkey.")
-                                .font(.caption.monospaced())
-                                .foregroundStyle(CyberTheme.muted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    Text("Start capture, then press your save hotkey to keep the last few seconds.")
+                        .font(CapType.body)
+                        .foregroundStyle(CyberTheme.muted)
+                        .padding(.top, 24)
                 } else if filteredClips.isEmpty {
-                    CyberPanel(padding: 18, cut: 12) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("NO MATCHES")
-                                .font(.title3.weight(.black).monospaced())
-                            Text("Try another search or clear the filters.")
-                                .font(.caption.monospaced())
-                                .foregroundStyle(CyberTheme.muted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    Text("No clips match. Try another search or clear the filters.")
+                        .font(CapType.body)
+                        .foregroundStyle(CyberTheme.muted)
+                        .padding(.top, 24)
                 } else {
-                    LazyVStack(spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 14)], spacing: 14) {
                         ForEach(filteredClips) { clip in
                             LibraryClipRow(
                                 clip: clip,
@@ -125,14 +102,13 @@ struct LibraryView: View {
                                 toggleStar: toggleStar,
                                 editMetadata: { metadataClip = $0 }
                             )
-                                .disabled(isBusy)
+                            .disabled(isBusy)
                         }
                     }
                 }
             }
             .padding(24)
         }
-        .background(CyberTheme.void)
         .sheet(item: $metadataClip) { clip in
             ClipMetadataEditor(clip: clip) { title, tags in
                 updateMetadata(clip, title, tags)
@@ -141,6 +117,7 @@ struct LibraryView: View {
     }
 }
 
+/// One clip as a card: the thumbnail leads, with its length on the frame and the details underneath.
 struct LibraryClipRow: View {
     var clip: Clip
     var reveal: (Clip) -> Void
@@ -156,92 +133,114 @@ struct LibraryClipRow: View {
     @State private var fileSizeDescription = "Checking size"
 
     var body: some View {
-        HStack(spacing: 12) {
-            thumbnail
-                .frame(width: 112, height: 68)
-                .clipShape(CutCornerRectangle(cut: 7))
+        VStack(alignment: .leading, spacing: 10) {
+            Rectangle()
+                .fill(CyberTheme.panelRaised)
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .overlay { thumbnail }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
-                    CutCornerRectangle(cut: 7)
-                        .stroke(CyberTheme.red.opacity(0.28), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(CyberTheme.text.opacity(0.07), lineWidth: 1)
                 )
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(clip.title ?? clip.sourceAppName ?? clip.gameName)
-                    .font(.system(size: 17, weight: .bold))
-                    .fontWidth(.condensed)
-                if clip.title != nil || (clip.sourceAppName != nil && clip.sourceAppName != clip.gameName) {
-                    Text([clip.sourceAppName, clip.gameName].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption.weight(.semibold).monospaced())
-                        .foregroundStyle(CyberTheme.muted)
+                .overlay(alignment: .bottomTrailing) {
+                    Text("\(clip.durationSeconds)s")
+                        .font(CapType.number(11))
+                        .foregroundStyle(CyberTheme.text)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(CyberTheme.void.opacity(0.85)))
+                        .padding(6)
                 }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(clip.title ?? clip.sourceAppName ?? clip.gameName)
+                    .font(CapType.headline)
+                    .foregroundStyle(CyberTheme.text)
+                    .lineLimit(1)
+                Text(clip.gameName)
+                    .font(CapType.caption)
+                    .foregroundStyle(CyberTheme.muted)
+                    .lineLimit(1)
+                Text(Self.dateFormatter.string(from: clip.capturedAt))
+                    .font(CapType.caption)
+                    .foregroundStyle(CyberTheme.muted)
+                HStack(spacing: 8) {
+                    Text(fileSizeDescription)
+                    Text(clip.presetName)
+                }
+                .font(CapType.caption)
+                .foregroundStyle(CyberTheme.muted)
                 if !clip.tags.isEmpty {
                     Text(clip.tags.map { "#\($0)" }.joined(separator: "  "))
-                        .font(.caption2.monospaced())
+                        .font(CapType.caption)
                         .foregroundStyle(CyberTheme.red.opacity(0.78))
                         .lineLimit(1)
                 }
-                Text(Self.dateFormatter.string(from: clip.capturedAt))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(CyberTheme.muted)
-                Text("\(clip.durationSeconds)s · \(fileSizeDescription) · \(clip.presetName)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(CyberTheme.muted)
             }
 
-            Spacer()
-
-            Button { toggleStar(clip) } label: {
-                Image(systemName: clip.isStarred == true ? "star.fill" : "star").foregroundStyle(CyberTheme.red)
-            }.buttonStyle(.plain).help("Star protects this clip from automatic cleanup")
+            HStack(spacing: 8) {
+                Button { toggleStar(clip) } label: {
+                    Image(systemName: clip.isStarred == true ? "star.fill" : "star")
+                        .foregroundStyle(CyberTheme.red)
+                }
+                .buttonStyle(CyberButtonStyle(tone: .ghost))
+                .help("Star protects this clip from automatic cleanup")
                 .accessibilityLabel(clip.isStarred == true ? "Unstar clip" : "Star clip")
 
-            Button {
-                performPlay()
-            } label: {
-                Image(systemName: "play.fill")
-            }
-            .buttonStyle(CyberButtonStyle(tone: .secondary))
-            .help("Play clip")
-
-            Button {
-                performReveal()
-            } label: {
-                Image(systemName: "folder")
-            }
-            .buttonStyle(CyberButtonStyle(tone: .ghost))
-            .help("Reveal in Finder")
-
-            Menu {
-                Button("Rename & edit tags…", systemImage: "tag") { editMetadata(clip) }
-                Button("Trim & mix audio…") { edit(clip) }
-                if let logURL = clip.processLogURL {
-                    Button("Reveal process log") { NSWorkspace.shared.activateFileViewerSelecting([logURL]) }
+                Button {
+                    performPlay()
+                } label: {
+                    Image(systemName: "play.fill")
                 }
-                Menu("Export clip", systemImage: "square.and.arrow.down") {
-                    ForEach(ClipExportPreset.allCases) { preset in
-                        Button(preset.displayName) { performExport(preset) }
+                .buttonStyle(CyberButtonStyle(tone: .secondary))
+                .help("Play clip")
+
+                Button {
+                    performReveal()
+                } label: {
+                    Image(systemName: "folder")
+                }
+                .buttonStyle(CyberButtonStyle(tone: .ghost))
+                .help("Reveal in Finder")
+
+                Spacer(minLength: 0)
+
+                Menu {
+                    Button("Rename & edit tags…", systemImage: "tag") { editMetadata(clip) }
+                    Button("Trim & mix audio…") { edit(clip) }
+                    if let logURL = clip.processLogURL {
+                        Button("Reveal process log") { NSWorkspace.shared.activateFileViewerSelecting([logURL]) }
                     }
+                    Menu("Export clip", systemImage: "square.and.arrow.down") {
+                        ForEach(ClipExportPreset.allCases) { preset in
+                            Button(preset.displayName) { performExport(preset) }
+                        }
+                    }
+                    Button("Share clip", systemImage: "square.and.arrow.up") { performShare() }
+                    Divider()
+                    Button("Delete clip", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 24, height: 30)
                 }
-                Button("Share clip", systemImage: "square.and.arrow.up") { performShare() }
-                Divider()
-                Button("Delete clip", systemImage: "trash", role: .destructive) { confirmsDelete = true }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .frame(width: 24, height: 30)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("More clip actions")
+                .help("Export, share, or delete clip")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("More clip actions")
-            .help("Export, share, or delete clip")
         }
-        .padding(14)
+        .padding(12)
+        .padding(.top, ThemePreferences.shared.isWorkshop ? 8 : 0)
         .background(
-            CutCornerRectangle(cut: 3)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(CyberTheme.panel)
+                .overlay(alignment: .top) { WorkshopSnowCap() }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
-                    CutCornerRectangle(cut: 3)
-                        .stroke(CyberTheme.text.opacity(0.08), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(CyberTheme.text.opacity(0.07), lineWidth: 1)
                 )
         )
         .confirmationDialog("Delete this clip?", isPresented: $confirmsDelete) {
@@ -284,12 +283,9 @@ struct LibraryClipRow: View {
                 .resizable()
                 .scaledToFill()
         } else {
-            ZStack {
-                Rectangle()
-                    .fill(CyberTheme.panelRaised)
-                Image(systemName: "film")
-                    .foregroundStyle(CyberTheme.red.opacity(0.74))
-            }
+            Image(systemName: "film")
+                .font(CapType.title)
+                .foregroundStyle(CyberTheme.red.opacity(0.74))
         }
     }
 

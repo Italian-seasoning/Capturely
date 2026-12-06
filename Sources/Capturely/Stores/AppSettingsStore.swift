@@ -74,7 +74,7 @@ struct CustomCapturePresetSettings: Codable, Equatable, Hashable, Sendable {
     var performanceSafe: CustomCapturePresetSettings {
         CustomCapturePresetSettings(
             maximumHeight: min(max(maximumHeight, 720), 1440),
-            maximumFramesPerSecond: min(max(maximumFramesPerSecond, 24), 60),
+            maximumFramesPerSecond: min(max(maximumFramesPerSecond, 24), maximumHeight <= 1080 ? 120 : 60),
             videoBitrateMbps: min(max(videoBitrateMbps, 5), 36),
             codec: codec
         )
@@ -104,6 +104,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var reactionClippingEnabled = false
     var reactionThreshold: Double = 0.35
     var reactionCooldownSeconds: Double = 30
+    /// Clock time the player wants to stop; FrameBar counts down to it.
+    var matchDeadline: Date?
 
     static let defaults = AppSettings(
         selectedPresetID: CapturePreset.balanced.id,
@@ -141,6 +143,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         case logsGameProcess
         case isolatedAudioSources
         case reactionClippingEnabled, reactionThreshold, reactionCooldownSeconds
+        case matchDeadline
     }
 
     init(
@@ -203,6 +206,19 @@ struct AppSettings: Codable, Equatable, Sendable {
         reactionClippingEnabled = try container.decodeIfPresent(Bool.self, forKey: .reactionClippingEnabled) ?? false
         reactionThreshold = min(1, max(0.05, try container.decodeIfPresent(Double.self, forKey: .reactionThreshold) ?? 0.35))
         reactionCooldownSeconds = min(300, max(10, try container.decodeIfPresent(Double.self, forKey: .reactionCooldownSeconds) ?? 30))
+        matchDeadline = try container.decodeIfPresent(Date.self, forKey: .matchDeadline)
+    }
+
+    /// A deadline more than three hours old belongs to an earlier session and is ignored.
+    func activeMatchDeadline(now: Date = Date()) -> Date? {
+        guard let matchDeadline, now.timeIntervalSince(matchDeadline) < 3 * 3600 else { return nil }
+        return matchDeadline
+    }
+
+    /// Next occurrence of the picked clock time, so 1:00 AM chosen at 11 PM means tonight, not this morning.
+    static func nextOccurrence(of time: Date, after now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        return calendar.nextDate(after: now, matching: parts, matchingPolicy: .nextTime) ?? time
     }
 
     static func normalizedIsolatedAudioSources(_ sources: [AudioSourceDescriptor]) -> [AudioSourceDescriptor] {

@@ -204,3 +204,43 @@ enum TelemetryExportError: LocalizedError {
         }.value
     }
 }
+
+/// Match stopwatch and stop time, shared with FrameBar's in-game overlay through one small file.
+struct MatchTimerState: Codable, Equatable, Sendable {
+    var schemaVersion = 1
+    var startedAt: Double?
+    var deadline: Double?
+
+    var isEmpty: Bool { startedAt == nil && deadline == nil }
+}
+
+enum MatchTimerBridge {
+    /// Nil outside the app bundle so tests never touch the real FrameBar folder.
+    static let defaultURL = Bundle.main.bundlePath.hasSuffix(".app")
+        ? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("FrameBar/capturely-timer.json")
+        : nil
+    private static let queue = DispatchQueue(label: "capturely.framebar.timer", qos: .utility)
+
+    /// Serial queue keeps writes in order; an empty state removes the file so FrameBar hides the row.
+    static func publish(_ state: MatchTimerState, to url: URL? = defaultURL) {
+        guard let url else { return }
+        queue.async { write(state, to: url) }
+    }
+
+    /// For app quit: waits for queued writes so a late one cannot overwrite this state.
+    static func publishSynchronously(_ state: MatchTimerState, to url: URL? = defaultURL) {
+        guard let url else { return }
+        queue.sync { write(state, to: url) }
+    }
+
+    static func write(_ state: MatchTimerState, to url: URL) {
+        if state.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+}

@@ -17,7 +17,6 @@ final class CaptureCoordinator: NSObject, ObservableObject {
     let replaySegmentWriter: ReplaySegmentWriter
     private let replayComposer: any ReplayComposing
     private let thumbnailGenerator: any ThumbnailGenerating
-    private let sampleHandlerQueue = DispatchQueue(label: "capturely.stream.samples", qos: .utility)
     private lazy var applicationAudioCapture = ApplicationAudioCapture(writer: replaySegmentWriter)
     private var stream: SCStream?
     private var isStarting = false
@@ -105,7 +104,7 @@ final class CaptureCoordinator: NSObject, ObservableObject {
             configuration.width = captureSize.width
             configuration.height = captureSize.height
             configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, preset.maximumFramesPerSecond)))
-            configuration.queueDepth = 2
+            configuration.queueDepth = Self.streamQueueDepth
             configuration.showsCursor = false
             configuration.pixelFormat = Self.streamPixelFormatForEncoding
             let audioSources = Self.resolvedAudioSources(
@@ -123,12 +122,13 @@ final class CaptureCoordinator: NSObject, ObservableObject {
             configuration.microphoneCaptureDeviceID = microphoneDeviceID
 
             let stream = SCStream(filter: resolvedSource.filter, configuration: configuration, delegate: self)
-            try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleHandlerQueue)
+            // Keep ScreenCaptureKit's bounded delivery on the writer queue without a second synchronous hop.
+            try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: replaySegmentWriter.sampleHandlerQueue)
             if capturesBroadSystemAudio {
-                try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleHandlerQueue)
+                try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: replaySegmentWriter.sampleHandlerQueue)
             }
             if preset.recordsMicrophone {
-                try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: sampleHandlerQueue)
+                try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: replaySegmentWriter.sampleHandlerQueue)
             }
 
             try replaySegmentWriter.startRecording(preset: preset, audioSources: audioSources)
@@ -365,7 +365,7 @@ extension CaptureCoordinator: SCStreamOutput {
     nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         if sampleBuffer.isValid {
             nonisolated(unsafe) let sampleBuffer = sampleBuffer
-            replaySegmentWriter.append(sampleBuffer: sampleBuffer, type: type)
+            replaySegmentWriter.appendOnCaptureQueue(sampleBuffer: sampleBuffer, type: type)
         }
     }
 
@@ -382,6 +382,8 @@ extension CaptureCoordinator: SCStreamOutput {
     }
 
     nonisolated static let streamPixelFormatForEncoding = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+    // Two surfaces left no slack for an encoder hiccup or segment rollover; frames were dropped as clip stutter.
+    nonisolated static let streamQueueDepth = 5
 
     nonisolated static func resolvedAudioSources(
         preset: CapturePreset,
