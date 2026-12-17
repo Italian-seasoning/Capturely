@@ -1,11 +1,11 @@
 cask "capturely" do
-  version "0.1.3"
-  sha256 "4988f29426ff96e6d256dea87fbae0d7039aaa6058d3853aedafa3f95d5a98c3"
+  version "0.1.4"
+  sha256 "9ced66a66524f5cbc84189d0753475eb7bf93d8d91c3410c8ee0f2874b48e583"
 
   url "https://github.com/Italian-seasoning/Capturely/releases/download/v#{version}/Capturely-#{version}-macOS.zip"
   name "Capturely"
   desc "Native game replay capture and clip review"
-  homepage "https://nolan-mac-apps.nolankrahn.chatgpt.site/apps/capturely"
+  homepage "https://github.com/Italian-seasoning/Capturely"
 
   auto_updates true
   depends_on arch: :arm64

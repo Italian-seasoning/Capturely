@@ -4,7 +4,7 @@
   <img src="Assets/CapturelyLogo.png" width="180" alt="Capturely logo">
 </p>
 
-[View the software showcase](https://nolan-mac-apps.nolankrahn.chatgpt.site/apps/capturely)
+[See the app](#see-the-app)
 
 Capturely is a native macOS replay clipping app for games. The MVP targets macOS 26 and records configured game windows into a local replay buffer.
 
@@ -14,11 +14,18 @@ Capturely is a native macOS replay clipping app for games. The MVP targets macOS
 brew install --cask italian-seasoning/tap/capturely
 ```
 
-Current preview: **0.1.3**. [Download the ZIP](https://github.com/Italian-seasoning/Capturely/releases/download/v0.1.3/Capturely-0.1.3-macOS.zip).
+Current preview: **0.1.4**. [Download the ZIP](https://github.com/Italian-seasoning/Capturely/releases/download/v0.1.4/Capturely-0.1.4-macOS.zip).
 
 Requires macOS 26 or newer on Apple silicon.
 
-These previews are not Apple-notarized. Homebrew verifies the archive checksum and leaves Gatekeeper enabled. If macOS blocks the first launch, review the app in **System Settings → Privacy & Security**. Sparkle verifies subsequent in-app updates with its signed feed.
+These previews are not Apple-notarized. Homebrew verifies the archive checksum and leaves Gatekeeper enabled. If macOS blocks the first launch, review the app in **System Settings → Privacy & Security**. Sparkle verifies the signature of each in-app update before installation.
+
+## New in 0.1.4
+
+- Competitive Rivals is the default capture profile for new setups, with a 30-second replay buffer.
+- The in-game overlay follows your theme and uses brief transitions for controls and clip confirmations.
+- Christmas is the default in December. Pick a theme in Settings to keep it year-round, including Cyberpunk.
+- The recording window supports dragging, a match timer, and automatic capture when Roblox starts.
 
 ## See the app
 
@@ -35,7 +42,7 @@ Screenshots show local preview builds. Empty queues and standby states are shown
 
 The current source adds recording bookmarks, sampled performance timelines, clip comparisons, and local integration with [FrameBar](https://github.com/Italian-seasoning/FrameBar). Capturely excludes FrameBar from display captures and can export its metrics as optional subtitle and JSON sidecars. Bookmarks mark moments without saving a replay; use **Control–Option–Command–B** while recording, then seek them in a saved clip's editor.
 
-See [Replay analysis](docs/REPLAY_ANALYSIS.md), [FrameBar integration](docs/FRAMEBAR_INTEGRATION.md), and [Performance review](docs/PERFORMANCE_REVIEW_2026-10-10.md) for setup, measurements, and remaining gameplay checks. Sampled FPS summaries do not measure frame-level 1% lows. The **0.1.3** release includes the committed replay telemetry and interface improvements, a repaired Sparkle feed, and macOS 26 requirements. Later work on `main` may extend that release.
+See [Replay analysis](docs/REPLAY_ANALYSIS.md), [FrameBar integration](docs/FRAMEBAR_INTEGRATION.md), and [Performance review](docs/PERFORMANCE_REVIEW_2026-10-10.md) for setup, measurements, and remaining gameplay checks. Sampled FPS summaries do not measure frame-level 1% lows.
 
 ## Install
 
