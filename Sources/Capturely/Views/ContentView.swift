@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var selectedPage: CapturelyPage = .recording
     @State private var isOnboardingSettingsOpen = false
     @State private var isRecordingWindowVisible = true
+    @State private var isWindowFocused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var navigation
 
@@ -56,7 +57,9 @@ struct ContentView: View {
                 )
             }
         }
-        .background(RecordingWindowVisibility { isRecordingWindowVisible = $0 })
+        .environment(\.captureWindowFocused, isWindowFocused)
+        .background(RecordingWindowVisibility(onVisibilityChanged: { isRecordingWindowVisible = $0 },
+                                              onFocusChanged: { isWindowFocused = $0 }))
         .onChange(of: isAudioPresentationActive, initial: true) { _, active in
             backend.setAudioPresentationActive(active)
         }
@@ -90,11 +93,10 @@ struct ContentView: View {
                                 .foregroundStyle(selectedPage == page ? CyberTheme.onAccent : CyberTheme.muted)
                                 .frame(width: 48, height: 48)
                                 .background {
-                                    // The selected page is a pressed-in toy key: accent cap on a darker lip.
                                     if selectedPage == page {
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .fill(CyberTheme.red)
-                                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(CyberTheme.red).brightness(-0.28).offset(y: 3))
+                                        let shape = ThemePreferences.shared.isCyberpunk ? AnyShape(CyberHousing()) : AnyShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        shape.fill(CyberTheme.red)
+                                            .background(shape.fill(CyberTheme.red).brightness(-0.28).offset(y: 3))
                                             .matchedGeometryEffect(id: "selection", in: navigation)
                                     }
                                 }
@@ -142,11 +144,24 @@ struct ContentView: View {
             .background {
                 // Snow drifts only while you're looking at the window and not capturing, so it never costs CPU in-game.
                 if ThemePreferences.shared.isWorkshop {
-                    Snowfall(isActive: isRecordingWindowVisible && !reduceMotion && !backend.status.isRecording).allowsHitTesting(false).accessibilityHidden(true)
+                    Snowfall(isActive: isWindowFocused && !reduceMotion && !backend.status.isRecording).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .top) {
-                if ThemePreferences.shared.isWorkshop { KnitBand().frame(height: 28).allowsHitTesting(false) }
+                HStack(spacing: 0) {
+                    ZStack {
+                        if ThemePreferences.shared.isWorkshop {
+                            KnitBand()
+                        } else if ThemePreferences.shared.isCyberpunk {
+                            CyberpunkRail()
+                        } else {
+                            Capsule().fill(CyberTheme.muted.opacity(0.45)).frame(width: 52, height: 4)
+                        }
+                        WindowDragSurface().help("Drag to move Capturely")
+                    }
+                    SessionTimerButton(backend: backend)
+                }
+                .frame(height: 28)
             }
         }
         .background(CyberTheme.void)
@@ -169,27 +184,24 @@ struct ContentView: View {
     private var detailView: some View {
         switch selectedPage {
         case .recording:
-            if isAudioPresentationActive {
-                VStack(spacing: 0) {
-                    SessionStrip(backend: backend)
-                    RecordingView(
-                        status: backend.status,
-                        recordingState: backend.recordingState,
-                        health: backend.health,
-                        settings: backend.settings,
-                        isDebugVisible: backend.isDebugVisible,
-                        recentEvents: backend.recentEvents,
-                        recentClips: backend.recentClips,
-                        lastBookmarkAt: backend.lastBookmarkAt,
-                        startCapture: backend.startCaptureRequested,
-                        stopCapture: backend.stopCaptureRequested,
-                        saveClip: backend.saveClipRequested,
-                        toggleDebug: backend.toggleDebugVisibility,
-                        exportDiagnostics: backend.exportDiagnostics
-                    )
-                }
-            } else {
-                Color.clear
+            // Occlusion can change during a drag. Suspend audio telemetry separately
+            // without tearing down the page, its scroll position or its controls.
+            VStack(spacing: 0) {
+                RecordingView(
+                    status: backend.status,
+                    recordingState: backend.recordingState,
+                    health: backend.health,
+                    settings: backend.settings,
+                    isDebugVisible: backend.isDebugVisible,
+                    recentEvents: backend.recentEvents,
+                    recentClips: backend.recentClips,
+                    lastBookmarkAt: backend.lastBookmarkAt,
+                    startCapture: backend.startCaptureRequested,
+                    stopCapture: backend.stopCaptureRequested,
+                    saveClip: backend.saveClipRequested,
+                    toggleDebug: backend.toggleDebugVisibility,
+                    exportDiagnostics: backend.exportDiagnostics
+                )
             }
         case .library:
             LibraryView(

@@ -5,18 +5,43 @@ import Observation
 @MainActor @Observable
 final class ThemePreferences {
     static let shared = ThemePreferences()
-    var palette: String = UserDefaults.standard.string(forKey: "themePalette") ?? "graphite" {
-        didSet { UserDefaults.standard.set(palette, forKey: "themePalette") }
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard, now: Date = Date()) {
+        self.defaults = defaults
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let seasonal = calendar.component(.month, from: now) == 12 ? "workshop" : "graphite"
+        let selected = defaults.string(forKey: "themePalette") ?? seasonal
+        palette = selected
+        rgb = defaults.object(forKey: "themeAccentRGB") as? Int ?? Self.accent(for: selected)
     }
+
+    var palette: String {
+        didSet { defaults.set(palette, forKey: "themePalette") }
+    }
+    var isCyberpunk: Bool { palette == "cyberpunk" }
     var isLight: Bool { palette == "daylight" }
     /// Christmas "toy workshop": pine plastic, keycap red, cream legends, a light string for the replay buffer.
     var isWorkshop: Bool { palette == "workshop" }
     func selectPalette(_ value: String) {
         palette = value
-        rgb = value == "daylight" ? 0xD6334A : value == "harbor" ? 0xFF6B9A : value == "neon" ? 0x2EE6C9 : value == "workshop" ? 0xE23A3F : 0xFFC83D
+        rgb = Self.accent(for: value)
     }
-    var rgb: Int = UserDefaults.standard.object(forKey: "themeAccentRGB") as? Int ?? 0xFFC83D {
-        didSet { UserDefaults.standard.set(rgb, forKey: "themeAccentRGB") }
+
+    private static func accent(for palette: String) -> Int {
+        switch palette {
+        case "cyberpunk": 0xF5FF32
+        case "daylight": 0xD6334A
+        case "harbor": 0xFF6B9A
+        case "neon": 0x2EE6C9
+        case "workshop": 0xE23A3F
+        default: 0xFFC83D
+        }
+    }
+
+    var rgb: Int {
+        didSet { defaults.set(rgb, forKey: "themeAccentRGB") }
     }
     var color: Color {
         get { Color(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255) }
@@ -36,23 +61,33 @@ enum CyberTheme {
         Color(red: Double((value >> 16) & 255) / 255, green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
     }
     static func color(hex value: Int) -> Color { color(value) }
-    private static func pick(light: Int, harbor: Int, neon: Int, graphite: Int, workshop: Int) -> Color {
+    private static func pick(light: Int, harbor: Int, neon: Int, graphite: Int, workshop: Int, cyberpunk: Int) -> Color {
         let theme = ThemePreferences.shared
-        return color(theme.isLight ? light : theme.palette == "harbor" ? harbor : theme.palette == "neon" ? neon : theme.isWorkshop ? workshop : graphite)
+        return color(theme.isCyberpunk ? cyberpunk : theme.isLight ? light : theme.palette == "harbor" ? harbor : theme.palette == "neon" ? neon : theme.isWorkshop ? workshop : graphite)
     }
-    static var void: Color { pick(light: 0xF1F2F8, harbor: 0x0F2236, neon: 0x16172A, graphite: 0x1C1F33, workshop: 0x0E2A1E) }
-    static var panel: Color { pick(light: 0xFFFFFF, harbor: 0x17304A, neon: 0x20223A, graphite: 0x262A42, workshop: 0x15382A) }
-    static var panelRaised: Color { pick(light: 0xE4E7F2, harbor: 0x21405E, neon: 0x2B2E4C, graphite: 0x30355A, workshop: 0x1E4A37) }
+    static var void: Color { pick(light: 0xF1F2F8, harbor: 0x0F2236, neon: 0x16172A, graphite: 0x1C1F33, workshop: 0x0E2A1E, cyberpunk: 0x090B13) }
+    static var panel: Color { pick(light: 0xFFFFFF, harbor: 0x17304A, neon: 0x20223A, graphite: 0x262A42, workshop: 0x15382A, cyberpunk: 0x121622) }
+    static var panelRaised: Color { pick(light: 0xE4E7F2, harbor: 0x21405E, neon: 0x2B2E4C, graphite: 0x30355A, workshop: 0x1E4A37, cyberpunk: 0x202739) }
     static var red: Color { ThemePreferences.shared.color }
     static var deepRed: Color { red.opacity(0.3) }
-    static var text: Color { pick(light: 0x1E2133, harbor: 0xF2F6FB, neon: 0xF4F3FF, graphite: 0xF5F3FF, workshop: 0xFFF4DE) }
-    static var muted: Color { pick(light: 0x585D78, harbor: 0xA6B9CC, neon: 0xABAACB, graphite: 0xA9ACC8, workshop: 0xC4C7A6) }
-    static var dim: Color { pick(light: 0x8A8FA8, harbor: 0x6C8299, neon: 0x6E6D96, graphite: 0x6C7096, workshop: 0x7C9682) }
-    static var onAccent: Color { ThemePreferences.shared.isLight ? .white : pick(light: 0, harbor: 0x0F2236, neon: 0x16172A, graphite: 0x1C1F33, workshop: 0xFFF4DE) }
+    static var text: Color { pick(light: 0x1E2133, harbor: 0xF2F6FB, neon: 0xF4F3FF, graphite: 0xF5F3FF, workshop: 0xFFF4DE, cyberpunk: 0xF4F7FF) }
+    static var muted: Color { pick(light: 0x585D78, harbor: 0xA6B9CC, neon: 0xABAACB, graphite: 0xA9ACC8, workshop: 0xC4C7A6, cyberpunk: 0xBDC6DD) }
+    static var dim: Color { pick(light: 0x8A8FA8, harbor: 0x6C8299, neon: 0x6E6D96, graphite: 0x6C7096, workshop: 0x7C9682, cyberpunk: 0x929FBB) }
+    // Pick the higher contrast label even when the user overrides the palette accent.
+    static func usesBlackLabel(rgb: Int) -> Bool {
+        func linear(_ channel: Int) -> Double {
+            let value = Double(channel & 255) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(rgb >> 16) + 0.7152 * linear(rgb >> 8) + 0.0722 * linear(rgb)
+        return luminance > sqrt(0.0525) - 0.05
+    }
+    static var onAccent: Color { usesBlackLabel(rgb: ThemePreferences.shared.rgb) ? .black : .white }
     static let coral = Color(red: 1.0, green: 0.36, blue: 0.36)
     static let warning = Color(red: 1.0, green: 0.62, blue: 0.26)
     static let success = Color(red: 0.31, green: 0.82, blue: 0.55)
-    static var cyan: Color { pick(light: 0x2F6FDB, harbor: 0x8CCBFF, neon: 0xA98BFF, graphite: 0x7EB0FF, workshop: 0xF2C14E) }
+    static var cyan: Color { pick(light: 0x2F6FDB, harbor: 0x8CCBFF, neon: 0xA98BFF, graphite: 0x7EB0FF, workshop: 0xF2C14E, cyberpunk: 0x36F5FF) }
+    static var panelEdge: Color { ThemePreferences.shared.isCyberpunk ? cyan.opacity(0.30) : text.opacity(0.07) }
     static let shadow = Color(red: 0.0, green: 0.0, blue: 0.0)
 }
 
@@ -63,6 +98,9 @@ enum CapType {
     }
     static let display = rounded(30, .heavy)
     static let title = rounded(20, .bold)
+    static let pageHeading = Font.system(size: 18, weight: .semibold)
+    static let control = Font.system(size: 13, weight: .semibold)
+    static let technicalLabel = Font.system(size: 11, weight: .medium, design: .monospaced)
     static let headline = rounded(15, .semibold)
     static let body = rounded(13)
     static let label = rounded(12, .medium)
@@ -100,13 +138,15 @@ struct CyberPanel<Content: View>: View {
             .background(
                 CutCornerRectangle(cut: cut)
                     .fill(isHot ? CyberTheme.panelRaised : CyberTheme.panel)
+                    .overlay { if ThemePreferences.shared.isCyberpunk { ReplayCircuitBoard() } }
                     .overlay(alignment: .top) { WorkshopSnowCap() }
                     .clipShape(CutCornerRectangle(cut: cut))
                     .overlay(
                         CutCornerRectangle(cut: cut)
-                            .stroke((isHot ? CyberTheme.red : CyberTheme.text).opacity(isHot ? 0.45 : 0.07), lineWidth: 1)
+                            .stroke(isHot ? CyberTheme.red.opacity(0.45) : CyberTheme.panelEdge, lineWidth: 1)
                     )
             )
+            .modifier(CyberBezel())
     }
 }
 
@@ -127,24 +167,26 @@ struct CyberButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && isEnabled
         let isPrimary = tone == .primary
+        let cyber = ThemePreferences.shared.isCyberpunk
+        let shape = cyber ? AnyShape(CyberHousing()) : AnyShape(Capsule())
         return configuration.label
-            .font(CapType.rounded(13, .semibold))
+            .font(cyber ? CapType.control : CapType.rounded(13, .semibold))
             .foregroundStyle(foreground)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .frame(minHeight: 32)
-            .background(Capsule().fill(fill(isPressed: pressed)))
-            .overlay(Capsule().strokeBorder(stroke, lineWidth: 1))
+            .background(shape.fill(fill(isPressed: pressed)))
+            .overlay(shape.stroke(stroke, lineWidth: 1))
             .offset(y: isPrimary && pressed ? 2 : 0)
             .background {
-                if isPrimary { Capsule().fill(CyberTheme.red).brightness(-0.28).offset(y: 3) }
+                if isPrimary { shape.fill(CyberTheme.red).brightness(-0.28).offset(y: 3) }
             }
             .padding(.bottom, isPrimary ? 3 : 0)
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(isEnabled ? 1 : (cyber ? 0.74 : 0.45))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: pressed)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
             .onHover { isHovered = $0 }
-            .contentShape(Capsule())
+            .contentShape(shape)
     }
 
     private var foreground: Color {
@@ -362,12 +404,21 @@ struct ReplayTape: View {
     }
 
     private func studRow(studs: Int, filled: Int, accent: Color, empty: Color, stale: Color) -> some View {
-        Canvas { context, size in
+        let slanted = ThemePreferences.shared.isCyberpunk
+        return Canvas { context, size in
             let gap: CGFloat = 3
-            let width = max(2, (size.width - gap * CGFloat(studs - 1)) / CGFloat(studs))
+            let skew: CGFloat = slanted ? 8 : 0
+            let width = max(2, (size.width - skew - gap * CGFloat(studs - 1)) / CGFloat(studs))
             for index in 0..<studs {
                 let rect = CGRect(x: CGFloat(index) * (width + gap), y: 0, width: width, height: size.height)
-                let shape = Path(roundedRect: rect, cornerRadius: min(4, width / 2), style: .continuous)
+                var shape = Path()
+                if slanted {
+                    shape.addLines([CGPoint(x: rect.minX + skew, y: 0), CGPoint(x: rect.maxX + skew, y: 0),
+                                    CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)])
+                    shape.closeSubpath()
+                } else {
+                    shape = Path(roundedRect: rect, cornerRadius: min(4, width / 2), style: .continuous)
+                }
                 if index < filled {
                     let newest = index == filled - 1
                     context.fill(shape, with: .color(isLive ? accent.opacity(newest ? 1 : 0.72) : stale))
@@ -696,5 +747,65 @@ struct PresentRibbon: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+}
+
+/// Static traces and diagonal stripes keep the title bar inexpensive during capture.
+struct CyberpunkRail: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                ForEach(0..<5, id: \.self) { index in
+                    Rectangle().fill(CyberTheme.red.opacity(1 - Double(index) * 0.16))
+                        .frame(width: 5, height: 12).rotationEffect(.degrees(24))
+                }
+            }
+            Text("CAPTURELY").font(.system(size: 11, weight: .black, design: .monospaced))
+                .tracking(2).foregroundStyle(CyberTheme.red)
+            Rectangle().fill(CyberTheme.cyan.opacity(0.35)).frame(height: 1)
+            HStack(spacing: 3) {
+                ForEach(0..<3, id: \.self) { index in
+                    Capsule().fill(index == 2 ? Color.pink : CyberTheme.cyan).frame(width: 12, height: 3)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 28)
+        .background(CyberTheme.panel)
+        .accessibilityHidden(true)
+    }
+}
+
+struct CyberBezel: ViewModifier {
+    func body(content: Content) -> some View {
+        if ThemePreferences.shared.isCyberpunk {
+            let shape = CyberHousing()
+            content
+                .background(CyberTheme.panel)
+                .clipShape(shape)
+                .overlay(shape.stroke(LinearGradient(colors: [CyberTheme.cyan.opacity(0.6), .white.opacity(0.06), CyberTheme.cyan.opacity(0.27)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1).allowsHitTesting(false))
+                .background(shape.fill(.black).offset(y: 5))
+                .shadow(color: .black.opacity(0.5), radius: 5, y: 6)
+        } else {
+            content
+        }
+    }
+}
+
+struct CyberHousing: Shape {
+    func path(in rect: CGRect) -> Path {
+        let bevel = min(18, rect.height / 4)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + 8, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - bevel, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + bevel))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - 8))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX - 8, y: rect.maxY), control: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX + bevel, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - bevel))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + 8))
+        path.addQuadCurve(to: CGPoint(x: rect.minX + 8, y: rect.minY), control: rect.origin)
+        path.closeSubpath()
+        return path
     }
 }

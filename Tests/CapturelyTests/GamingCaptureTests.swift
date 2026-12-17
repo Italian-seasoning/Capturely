@@ -3,23 +3,33 @@ import ScreenCaptureKit
 import Testing
 @testable import Capturely
 
-@Test func replaySnapshotSurvivesRetentionAndOutOfOrderCompletion() throws {
+@Test func replaySnapshotSurvivesRetentionAndOutOfOrderCompletion() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     let writer = ReplaySegmentWriter(directory: root, maximumDurationSeconds: 4)
     for index in [1, 0] {
-        let url = root.appendingPathComponent("\(index).mov")
+        let url = root.appendingPathComponent("segment-\(index).mov")
         try Data([UInt8(index)]).write(to: url)
         writer.registerCompletedSegment(url: url, startedAt: Date(timeIntervalSince1970: Double(index)), durationSeconds: 2)
     }
-    let snapshot = try writer.snapshotSegments(forReplayDuration: 4, to: root.appendingPathComponent("export"))
+    let snapshot = await writer.retainSegmentsForExport(duration: 4)
+    let overlapping = await writer.retainSegmentsForExport(duration: 2)
     #expect(snapshot.map(\.startedAt) == [Date(timeIntervalSince1970: 0), Date(timeIntervalSince1970: 1)])
-    let newest = root.appendingPathComponent("new.mov")
+    let newest = root.appendingPathComponent("segment-new.mov")
     try Data([2]).write(to: newest)
     writer.registerCompletedSegment(url: newest, startedAt: Date(timeIntervalSince1970: 2), durationSeconds: 4)
-    #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("0.mov").path))
+    #expect(writer.recentSegments(forReplayDuration: 4).map(\.url) == [newest])
+    try writer.startRecording(preset: .balanced)
+    #expect(writer.recentSegments(forReplayDuration: 4).isEmpty)
     #expect(try snapshot.map { try Data(contentsOf: $0.url) } == [Data([0]), Data([1])])
+    writer.releaseExportSegments(snapshot)
+    await writer.waitForPendingCleanup()
+    #expect(!FileManager.default.fileExists(atPath: snapshot[0].url.path))
+    #expect(try Data(contentsOf: snapshot[1].url) == Data([1]))
+    writer.releaseExportSegments(overlapping)
+    await writer.waitForPendingCleanup()
+    #expect(!FileManager.default.fileExists(atPath: snapshot[1].url.path))
 }
 
 @Test func gamingPresetAndIndependentAudioGains() {

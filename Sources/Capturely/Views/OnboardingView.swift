@@ -139,8 +139,8 @@ enum OnboardingPage: String, CaseIterable, Identifiable {
 }
 
 enum OnboardingReplayGroup: String, CaseIterable, Identifiable, Hashable {
-    case length = "Length"
     case quality = "Quality"
+    case length = "Length"
     case hotkey = "Hotkey"
     case storage = "Storage"
 
@@ -164,7 +164,7 @@ enum OnboardingReplayGroup: String, CaseIterable, Identifiable, Hashable {
         case .length:
             return "How far back the replay buffer reaches."
         case .quality:
-            return "Balance sharpness, storage, and capture overhead."
+            return "Choose a profile for quality and storage, then adjust clip length."
         case .hotkey:
             return "The shortcut that saves the current replay."
         case .storage:
@@ -190,7 +190,7 @@ struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isOnline = false
     @State private var selectedPage: OnboardingPage = .welcome
-    @State private var selectedReplayGroup: OnboardingReplayGroup = .length
+    @State private var selectedReplayGroup: OnboardingReplayGroup = .quality
 
     init(
         settings: AppSettings = .defaults,
@@ -206,7 +206,7 @@ struct OnboardingView: View {
         chooseClipLibrary: @escaping () -> Void = {},
         resetClipLibrary: @escaping () -> Void = {},
         initialPage: OnboardingPage = .welcome,
-        initialReplayGroup: OnboardingReplayGroup = .length
+        initialReplayGroup: OnboardingReplayGroup = .quality
     ) {
         self.settings = settings
         self.permissionSummary = permissionSummary
@@ -530,16 +530,17 @@ private extension OnboardingView {
     }
 
     var qualityControls: some View {
-        OnboardingSegmentedControl(
-            options: [CapturePreset.storageSaver, .balanced, .editing].map { preset in
-                OnboardingSegmentedOption(id: preset.id, title: qualityChoiceLabel(preset), value: preset.id)
-            },
-            selection: settings.selectedPresetID,
-            select: setSelectedPreset
-        )
+        Menu {
+            ForEach(CapturePreset.all) { preset in
+                Button(preset.menuLabel) { setSelectedPreset(preset.id) }
+            }
+        } label: {
+            Text(currentPreset.displayName)
+        }
         .frame(maxWidth: 300, alignment: .leading)
         .accessibilityLabel("Quality")
-        .accessibilityIdentifier("onboarding.replay.quality.segmented")
+        .accessibilityValue(currentPreset.displayName)
+        .accessibilityIdentifier("onboarding.replay.quality.menu")
     }
 
     var hotkeyControls: some View {
@@ -582,19 +583,6 @@ private extension OnboardingView {
             return "5m"
         default:
             return "\(seconds)s"
-        }
-    }
-
-    func qualityChoiceLabel(_ preset: CapturePreset) -> String {
-        switch preset.kind {
-        case .storageSaver:
-            return "Saver"
-        case .balanced:
-            return "Balanced"
-        case .editing:
-            return "Editing"
-        case .custom:
-            return "Custom"
         }
     }
 

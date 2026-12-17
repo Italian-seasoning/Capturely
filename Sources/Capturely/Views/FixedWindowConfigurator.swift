@@ -41,6 +41,24 @@ struct FixedWindowConfigurator: NSViewRepresentable {
         window.backgroundColor = .black
         window.hasShadow = true
         window.isReleasedWhenClosed = false
+        window.isMovable = true
         window.isMovableByWindowBackground = true
     }
+}
+
+/// A dedicated native drag surface keeps buttons and scroll views out of the drag gesture.
+struct WindowDragSurface: NSViewRepresentable {
+    final class Handle: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: .openHand)
+        }
+    }
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ nsView: Handle, context: Context) {}
 }

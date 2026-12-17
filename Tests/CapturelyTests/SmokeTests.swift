@@ -12,8 +12,8 @@ import Testing
         recentClips: []
     )
     #expect(view.displayedBufferSeconds == 0)
-    view.status.captureState = .recording(game: Game(displayName: "Roblox"), preset: .balanced)
-    #expect(view.displayedBufferSeconds == 60)
+    view.status.captureState = .recording(game: Game(displayName: "Roblox"), preset: .competitiveRivals)
+    #expect(view.displayedBufferSeconds == 30)
     view.health.currentBufferDurationSeconds = 12.7
     #expect(view.displayedBufferSeconds == 12)
 }

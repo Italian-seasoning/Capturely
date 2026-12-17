@@ -108,13 +108,13 @@ struct AppSettings: Codable, Equatable, Sendable {
     var matchDeadline: Date?
 
     static let defaults = AppSettings(
-        selectedPresetID: CapturePreset.balanced.id,
+        selectedPresetID: CapturePreset.competitiveRivals.id,
         clipLibraryURL: nil,
         saveClipHotkeyDisplayValue: "Option+Command+C",
         saveClipHotkey: .optionCommandC,
         captureSourceMode: .selectedDisplay,
         selectedDisplayID: nil,
-        replayDurationSeconds: 60,
+        replayDurationSeconds: CapturePreset.competitiveRivals.replayDurationSeconds,
         recordsSystemAudio: true,
         recordsMicrophone: false,
         microphoneDeviceID: nil,
@@ -180,15 +180,24 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.isolatedAudioSources = Self.normalizedIsolatedAudioSources(isolatedAudioSources)
     }
 
+    mutating func selectPreset(_ id: CapturePreset.ID) {
+        let preset = CapturePreset.preset(id: id)
+        selectedPresetID = preset.id
+        if CapturePreset.gamingProfiles.contains(preset) {
+            replayDurationSeconds = preset.replayDurationSeconds
+        }
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.selectedPresetID = try container.decodeIfPresent(CapturePreset.ID.self, forKey: .selectedPresetID) ?? Self.defaults.selectedPresetID
+        let preset = CapturePreset.preset(id: try container.decodeIfPresent(String.self, forKey: .selectedPresetID) ?? Self.defaults.selectedPresetID)
+        self.selectedPresetID = preset.id
         self.clipLibraryURL = try container.decodeIfPresent(URL.self, forKey: .clipLibraryURL)
         self.saveClipHotkeyDisplayValue = try container.decodeIfPresent(String.self, forKey: .saveClipHotkeyDisplayValue) ?? Self.defaults.saveClipHotkeyDisplayValue
         self.saveClipHotkey = try container.decodeIfPresent(SaveClipHotkey.self, forKey: .saveClipHotkey) ?? Self.defaults.saveClipHotkey
         self.captureSourceMode = try container.decodeIfPresent(CaptureSourceMode.self, forKey: .captureSourceMode) ?? Self.defaults.captureSourceMode
         self.selectedDisplayID = try container.decodeIfPresent(UInt32.self, forKey: .selectedDisplayID)
-        self.replayDurationSeconds = try container.decodeIfPresent(Int.self, forKey: .replayDurationSeconds) ?? Self.defaults.replayDurationSeconds
+        self.replayDurationSeconds = try container.decodeIfPresent(Int.self, forKey: .replayDurationSeconds) ?? preset.replayDurationSeconds
         self.recordsSystemAudio = try container.decodeIfPresent(Bool.self, forKey: .recordsSystemAudio) ?? Self.defaults.recordsSystemAudio
         self.recordsMicrophone = try container.decodeIfPresent(Bool.self, forKey: .recordsMicrophone) ?? Self.defaults.recordsMicrophone
         self.microphoneDeviceID = try container.decodeIfPresent(String.self, forKey: .microphoneDeviceID)

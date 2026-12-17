@@ -45,8 +45,8 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Make it yours.")
-                    .font(CapType.display)
+                Text("Settings")
+                    .font(CapType.pageHeading)
                     .foregroundStyle(CyberTheme.text)
                     .padding(.bottom, 6)
 
@@ -74,8 +74,10 @@ struct SettingsView: View {
 
                 CyberSettingsSection(title: "Replay workflow") {
                     SettingSwitchRow(title: "Auto-start when Roblox opens",
-                                     detail: "Starts the replay buffer and match timer when Roblox (or another registered game) opens, and stops when it quits. Manual Stop lasts until the next launch. Turn on Open at login on the Recording page so Capturely is already running.",
+                                     detail: "Starts the replay buffer and match timer when Roblox (or another registered game) opens, and stops when it quits. Manual Stop lasts until the next launch.",
                                      isOn: Binding(get: { settings.automaticGameSessions }, set: { setAutomaticGameSessions($0) }))
+                    SettingDivider()
+                    LoginItemSetting()
                     SettingDivider()
                     SettingSwitchRow(title: "Clip loud microphone reactions",
                                      detail: "Saves the current replay when your mic crosses the threshold. Enable microphone recording and start capture to monitor it.",
@@ -184,10 +186,10 @@ struct SettingsView: View {
                 }
 
                 CyberSettingsSection(title: "Quality") {
-                    CyberSegmentedControl(
-                        label: "Clipping quality",
+                    CyberMenuPicker(
+                        label: "Capture profile",
                         selection: selectedPresetBinding,
-                        choices: CapturePreset.all.map { CyberChoice(value: $0.id, label: $0.displayName) },
+                        choices: CapturePreset.all.map { CyberChoice(value: $0.id, label: $0.menuLabel) },
                         isEnabled: !isLocked
                     )
 
@@ -244,7 +246,7 @@ struct SettingsView: View {
                     }
 
                     CyberInfoRow(label: "Current quality", value: selectedPreset.displayName)
-                    Text("Light: 720p30 for minimum load. Rivals: 1080p60 for fast action. Studio: 1440p60 for more detail. Custom: up to 1080p120 or 1440p60; tune codec and bitrate.")
+                    Text("Each 1080p profile sets a suggested replay duration. Adjust it above without changing video quality. Microphone and reaction settings stay as configured.")
                         .font(CapType.caption)
                         .foregroundStyle(CyberTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -872,11 +874,12 @@ private struct PalettePicker: View {
         ("harbor", "Harbor", 0x0F2236, 0x17304A, 0xFF6B9A),
         ("neon", "Neon", 0x16172A, 0x20223A, 0x2EE6C9),
         ("graphite", "Graphite", 0x1C1F33, 0x262A42, 0xFFC83D),
+        ("cyberpunk", "Cyberpunk", 0x090B13, 0x121622, 0xF5FF32),
         ("workshop", "Christmas", 0x0E2A1E, 0x15382A, 0xE23A3F),
     ]
 
     var body: some View {
-        HStack(spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
             ForEach(Self.palettes, id: \.tag) { palette in
                 let isSelected = ThemePreferences.shared.palette == palette.tag
                 Button {

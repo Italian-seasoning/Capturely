@@ -2,6 +2,7 @@ import Foundation
 
 struct CapturePreset: Codable, Identifiable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable {
+        case maximumPerformance, competitiveRivals, montage, slowMotion
         case balanced
         case editing
         case storageSaver
@@ -41,6 +42,10 @@ struct CapturePreset: Codable, Identifiable, Equatable, Sendable {
         switch kind {
         case .storageSaver:
             return 0.28
+        case .maximumPerformance: return 0.38
+        case .competitiveRivals: return 0.52
+        case .montage: return 0.78
+        case .slowMotion: return 0.90
         case .balanced:
             return 0.62
         case .editing:
@@ -61,18 +66,20 @@ struct CapturePreset: Codable, Identifiable, Equatable, Sendable {
         return "\(ByteCountFormatter.string(fromByteCount: Int64(bytesPerMinute), countStyle: .file)) / min"
     }
 
-    static let balanced = CapturePreset(
-        id: "balanced",
-        kind: .balanced,
-        displayName: "Rivals",
-        replayDurationSeconds: 60,
-        codec: .hevc,
-        maximumFramesPerSecond: 60,
-        maximumHeight: 1080,
-        videoBitrate: 16_000_000,
-        recordsMicrophone: false,
-        recordsSystemAudio: true
-    )
+    private static func profile(_ id: String, _ kind: Kind, _ name: String, fps: Int, mbps: Int, seconds: Int) -> CapturePreset {
+        CapturePreset(
+            id: id, kind: kind, displayName: name, replayDurationSeconds: seconds,
+            codec: .hevc, maximumFramesPerSecond: fps, maximumHeight: 1080,
+            videoBitrate: mbps * 1_000_000, recordsMicrophone: false, recordsSystemAudio: true
+        )
+    }
+
+    static let maximumPerformance = profile("maximum-performance", .maximumPerformance, "Maximum Performance", fps: 30, mbps: 8, seconds: 30)
+    static let competitiveRivals = profile("competitive-rivals", .competitiveRivals, "Competitive Rivals", fps: 60, mbps: 12, seconds: 30)
+    // Preserve the former Rivals identifier for saved 16 Mbps configurations.
+    static let balanced = profile("balanced", .balanced, "Reactions & Highlights", fps: 60, mbps: 16, seconds: 60)
+    static let montage = profile("montage", .montage, "High-Quality Montage", fps: 60, mbps: 22, seconds: 60)
+    static let slowMotion = profile("slow-motion", .slowMotion, "Slow-Motion Highlights", fps: 120, mbps: 30, seconds: 30)
 
     static let editing = CapturePreset(
         id: "editing",
@@ -113,10 +120,16 @@ struct CapturePreset: Codable, Identifiable, Equatable, Sendable {
         recordsSystemAudio: true
     )
 
-    static let all: [CapturePreset] = [.storageSaver, .balanced, .editing, .custom]
+    static let gamingProfiles: [CapturePreset] = [.maximumPerformance, .competitiveRivals, .balanced, .montage, .slowMotion]
+    static let all: [CapturePreset] = gamingProfiles + [.storageSaver, .editing, .custom]
+
+    var menuLabel: String {
+        guard kind != .custom else { return displayName }
+        return "\(displayName) · \(maximumHeight)p\(maximumFramesPerSecond) · \(bitrateDescription)"
+    }
 
     static func preset(id: CapturePreset.ID) -> CapturePreset {
-        all.first { $0.id == id } ?? .balanced
+        all.first { $0.id == id } ?? .competitiveRivals
     }
 
     static func preset(id: CapturePreset.ID, settings: AppSettings) -> CapturePreset {

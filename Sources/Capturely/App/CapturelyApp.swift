@@ -117,8 +117,13 @@ struct CapturelyMenuContent: View {
             }
             Button("Restart Match Timer") { backend.resetMatchTimer() }
             Divider()
-            Button(gameOverlay.isVisible ? "Hide In-Game Overlay (⌥⌘O)" : "Show In-Game Overlay (⌥⌘O)") {
+            Button(gameOverlay.isCompact ? "Expand In-Game Overlay (⌥⌘O)" : gameOverlay.isVisible ? "Hide In-Game Overlay (⌥⌘O)" : "Show In-Game Overlay (⌥⌘O)") {
                 gameOverlay.toggle(backend: backend)
+            }
+            if gameOverlay.isCompact {
+                Button("Hide Compact Overlay") { gameOverlay.hide() }
+            } else {
+                Button("Show Compact Overlay") { gameOverlay.present(backend: backend, compact: true) }
             }
             Button("Open Capturely") {
                 CapturelyWindowPresenter.showMainWindow()

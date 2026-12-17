@@ -64,7 +64,7 @@ import Testing
 }
 
 @MainActor
-@Test func replaySegmentWriterDeletesExpiredSegmentFiles() throws {
+@Test func replaySegmentWriterDeletesExpiredSegmentFiles() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -82,6 +82,7 @@ import Testing
     writer.registerCompletedSegment(url: newestSegment, startedAt: Date(timeIntervalSince1970: 4), durationSeconds: 2)
 
     #expect(writer.recentSegments(forReplayDuration: 4).map(\.url) == [middleSegment, newestSegment])
+    await writer.waitForPendingCleanup()
     #expect(FileManager.default.fileExists(atPath: oldSegment.path) == false)
     #expect(FileManager.default.fileExists(atPath: middleSegment.path))
     #expect(FileManager.default.fileExists(atPath: newestSegment.path))
@@ -132,7 +133,7 @@ import Testing
 }
 
 @MainActor
-@Test func replaySegmentWriterUpdatesRetentionAfterSettingsChange() throws {
+@Test func replaySegmentWriterUpdatesRetentionAfterSettingsChange() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -151,6 +152,7 @@ import Testing
     writer.updateMaximumDurationSeconds(12)
 
     #expect(writer.recentSegments(forReplayDuration: 60).map(\.url) == [second, third])
+    await writer.waitForPendingCleanup()
     #expect(FileManager.default.fileExists(atPath: first.path) == false)
 }
 

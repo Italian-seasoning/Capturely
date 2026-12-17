@@ -42,7 +42,7 @@ final class ReplaySegmentWriter: @unchecked Sendable {
     private var audioChannelCount: Int = 0
     var onDiagnosticEvent: (@Sendable (CaptureDiagnosticEvent) -> Void)?
     var onAudioMonitorUpdated: (@Sendable () -> Void)?
-    var onMicrophoneLevelUpdated: (@Sendable () -> Void)?
+    var onMicrophoneLevelUpdated: (@Sendable (Double, TimeInterval) -> Void)?
 
     private let directory: URL
     private var maximumDurationSeconds: TimeInterval
@@ -58,6 +58,9 @@ final class ReplaySegmentWriter: @unchecked Sendable {
     private var segmentFinishWaiters: [@Sendable () -> Void] = []
     private var preset: CapturePreset = .balanced
     private var audioSources: [AudioSourceDescriptor] = []
+    private var systemSourceID: String?
+    private var microphoneSourceID: String?
+    private var configuredAudioStatus: AudioTrackStatus = .none
     private var hasReportedFirstVideoSample = false
     private var hasReportedFirstAudioSample = false
     private var lastVideoTimestampUpdateAt = -Double.greatestFiniteMagnitude
@@ -92,6 +95,12 @@ final class ReplaySegmentWriter: @unchecked Sendable {
         try processingQueue.sync {
             self.preset = preset
             self.audioSources = audioSources ?? preset.audioSources
+            systemSourceID = self.audioSources.first { $0.kind == .system }?.id
+            microphoneSourceID = self.audioSources.first { $0.kind == .microphone }?.id
+            let hasGame = systemSourceID != nil || self.audioSources.contains { $0.kind == .application }
+            configuredAudioStatus = microphoneSourceID == nil
+                ? (hasGame ? .gameOnly : .none)
+                : (hasGame ? .gameAndMic : .micOnly)
             lastVideoSampleAt = nil
             lastAudioSampleAt = nil
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -129,6 +138,7 @@ final class ReplaySegmentWriter: @unchecked Sendable {
     func stopRecording() async {
         await finishActiveSegmentAndWait()
         await waitForPendingSegmentFinishes()
+        await waitForPendingCleanup()
     }
 
     func flushActiveSegmentForClip(minimumDurationSeconds: TimeInterval = 0) async {
@@ -148,20 +158,58 @@ final class ReplaySegmentWriter: @unchecked Sendable {
         }
     }
 
-    // Hard links keep an in-flight export alive even as the rolling buffer expires.
-    func snapshotSegments(forReplayDuration duration: TimeInterval, to snapshotDirectory: URL) throws -> [ReplaySegment] {
-        try processingQueue.sync {
-            try fileManager.createDirectory(at: snapshotDirectory, withIntermediateDirectories: true)
-            return try recentSegmentsOnQueue(forReplayDuration: duration).map { segment in
-                var snapshot = segment
-                snapshot.url = snapshotDirectory.appendingPathComponent(segment.url.lastPathComponent)
-                do {
-                    try fileManager.linkItem(at: segment.url, to: snapshot.url)
-                } catch {
-                    try fileManager.copyItem(at: segment.url, to: snapshot.url)
+    // Completed segments are immutable. Keep their original files until the last
+    // export finishes, even if the rolling buffer expires or recording restarts.
+    // The writer owns one directory of UUID filenames. Directory enumeration
+    // can return relative URLs that compare unequal to the original file URLs.
+    private var exportReaders: [String: Int] = [:]
+    private var pendingRemoval: Set<String> = []
+    private let cleanupQueue = DispatchQueue(label: "capturely.replay.cleanup", qos: .utility)
+
+    func retainSegmentsForExport(duration: TimeInterval) async -> [ReplaySegment] {
+        await withCheckedContinuation { continuation in
+            processingQueue.async {
+                let selected = self.recentSegmentsOnQueue(forReplayDuration: duration)
+                for segment in selected {
+                    self.exportReaders[segment.url.lastPathComponent, default: 0] += 1
                 }
-                return snapshot
+                continuation.resume(returning: selected)
             }
+        }
+    }
+
+    func releaseExportSegments(_ selected: [ReplaySegment]) {
+        processingQueue.async {
+            for segment in selected {
+                let url = segment.url
+                guard let readers = self.exportReaders[url.lastPathComponent] else { continue }
+                if readers > 1 {
+                    self.exportReaders[url.lastPathComponent] = readers - 1
+                } else {
+                    self.exportReaders[url.lastPathComponent] = nil
+                    if self.pendingRemoval.remove(url.lastPathComponent) != nil {
+                        self.cleanupQueue.async { try? self.fileManager.removeItem(at: url) }
+                    }
+                }
+            }
+        }
+    }
+
+    func waitForPendingCleanup() async {
+        await withCheckedContinuation { continuation in
+            processingQueue.async {
+                self.cleanupQueue.async { continuation.resume() }
+            }
+        }
+    }
+
+    private func discardSegment(at url: URL, immediately: Bool = false) {
+        if exportReaders[url.lastPathComponent] != nil {
+            pendingRemoval.insert(url.lastPathComponent)
+        } else if immediately {
+            try? fileManager.removeItem(at: url)
+        } else {
+            cleanupQueue.async { try? self.fileManager.removeItem(at: url) }
         }
     }
 
@@ -241,9 +289,9 @@ final class ReplaySegmentWriter: @unchecked Sendable {
         case .screen:
             appendVideo(sampleBuffer)
         case .audio:
-            appendAudioOnQueue(sampleBuffer, sourceID: audioSources.first(where: { $0.kind == .system })?.id ?? "system")
+            appendAudioOnQueue(sampleBuffer, sourceID: systemSourceID ?? "system")
         case .microphone:
-            guard let sourceID = audioSources.first(where: { $0.kind == .microphone })?.id else { return }
+            guard let sourceID = microphoneSourceID else { return }
             appendAudioOnQueue(sampleBuffer, sourceID: sourceID)
         @unknown default:
             return
@@ -306,7 +354,7 @@ final class ReplaySegmentWriter: @unchecked Sendable {
                 kept.append(segment)
                 accumulated += segment.durationSeconds
             } else {
-                try? fileManager.removeItem(at: segment.url)
+                discardSegment(at: segment.url)
             }
         }
 
@@ -323,9 +371,9 @@ final class ReplaySegmentWriter: @unchecked Sendable {
         guard fileManager.fileExists(atPath: directory.path) else { return }
         let contents = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         for url in contents where url.lastPathComponent.hasPrefix("segment-") && url.pathExtension == "mov" {
-            try? fileManager.removeItem(at: url)
+            discardSegment(at: url, immediately: true)
         }
-        segments = segments.filter { fileManager.fileExists(atPath: $0.url.path) }
+        segments.removeAll()
     }
 
     private func appendVideo(_ sampleBuffer: CMSampleBuffer) {
@@ -396,8 +444,15 @@ final class ReplaySegmentWriter: @unchecked Sendable {
         performance.audioSamplesReceived += 1
         let now = ProcessInfo.processInfo.systemUptime
         updateAudioSampleTimestampIfNeeded(now: now)
-        audioStatus = audioStatus(for: sourceID)
-        let isMicrophone = audioSources.first(where: { $0.id == sourceID })?.kind == .microphone
+        let isMicrophone = sourceID == microphoneSourceID
+        // All configured inputs are installed together when a segment starts.
+        if activeSegment != nil {
+            audioStatus = configuredAudioStatus
+        } else if isMicrophone {
+            audioStatus = .micOnly
+        } else if audioSources.contains(where: { $0.id == sourceID }) {
+            audioStatus = .gameOnly
+        }
         let interval = isMicrophone ? 0.1 : Self.audioMonitorAnalysisInterval
         if now - (sourceAnalysisTimes[sourceID] ?? -Double.greatestFiniteMagnitude) >= interval {
             sourceAnalysisTimes[sourceID] = now
@@ -406,7 +461,7 @@ final class ReplaySegmentWriter: @unchecked Sendable {
             if isMicrophone {
                 microphoneLevel = monitor.level
                 microphoneSampleAt = now
-                onMicrophoneLevelUpdated?()
+                onMicrophoneLevelUpdated?(monitor.level, now)
             }
             audioLevel = (audioLevel * 0.68) + (monitor.level * 0.32)
             audioQualityScore = monitor.qualityScore
@@ -480,20 +535,6 @@ final class ReplaySegmentWriter: @unchecked Sendable {
 
     private func shouldMeasureAudioAppend() -> Bool {
         performance.audioSamplesReceived == 1 || performance.audioSamplesReceived.isMultiple(of: Self.audioAppendTimingSampleInterval)
-    }
-
-    private func audioStatus(for sourceID: String) -> AudioTrackStatus {
-        let kinds = Set(audioSources.filter { $0.id == sourceID || activeSegment?.audioInputs[$0.id] != nil }.map(\.kind))
-        switch (kinds.contains(.system) || kinds.contains(.application), kinds.contains(.microphone)) {
-        case (true, true):
-            return .gameAndMic
-        case (true, false):
-            return .gameOnly
-        case (false, true):
-            return .micOnly
-        case (false, false):
-            return audioStatus
-        }
     }
 
     private func finishClosingSegment() {

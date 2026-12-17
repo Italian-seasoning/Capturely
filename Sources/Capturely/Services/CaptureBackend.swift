@@ -144,8 +144,8 @@ final class CaptureBackend: ObservableObject {
                 self?.audioMonitorDidUpdate()
             }
         }
-        replayWriter.onMicrophoneLevelUpdated = { [weak self] in
-            Task { @MainActor in self?.microphoneLevelDidUpdate() }
+        replayWriter.onMicrophoneLevelUpdated = { [weak self] level, sampledAt in
+            Task { @MainActor in self?.microphoneLevelDidUpdate(level: level, sampledAt: sampledAt) }
         }
     }
 
@@ -271,7 +271,7 @@ final class CaptureBackend: ObservableObject {
     }
 
     func setSelectedPreset(_ presetID: CapturePreset.ID) {
-        updateSettings { $0.selectedPresetID = presetID }
+        updateSettings { $0.selectPreset(presetID) }
     }
 
     func setReplayDuration(_ seconds: Int) {
@@ -812,7 +812,7 @@ final class CaptureBackend: ObservableObject {
                 captureState: .savingClip(game: game),
                 windowTitle: currentMatch?.detectedAppName,
                 isWindowLocked: true,
-                bufferDurationSeconds: captureCoordinator.replaySegmentWriter.currentBufferDurationSeconds
+                bufferDurationSeconds: status.bufferDurationSeconds
             )
             recordingState = .saving(game)
             let destination = try clipDestination(gameName: game.displayName, capturedAt: capturedAt)
@@ -939,16 +939,13 @@ final class CaptureBackend: ObservableObject {
     }
 
     /// Runs ~10x/s; rebuilding `health` here re-rendered the whole window, so only the level is published.
-    func microphoneLevelDidUpdate() {
-        if isAudioPresentationActive {
-            updateMicrophoneSignal(publishLevel: true)
-        } else if settings.reactionClippingEnabled {
-            updateMicrophoneSignal(publishLevel: false)
-        }
+    func microphoneLevelDidUpdate(level: Double, sampledAt: TimeInterval) {
+        guard isAudioPresentationActive || settings.reactionClippingEnabled else { return }
+        updateMicrophoneSignal(publishLevel: isAudioPresentationActive, sample: (level, sampledAt))
     }
 
-    private func updateMicrophoneSignal(publishLevel: Bool) {
-        let signal = captureCoordinator.replaySegmentWriter.microphoneSignal
+    private func updateMicrophoneSignal(publishLevel: Bool, sample: (level: Double, sampledAt: TimeInterval)? = nil) {
+        let signal = sample ?? captureCoordinator.replaySegmentWriter.microphoneSignal
         let now = ProcessInfo.processInfo.systemUptime
         let level = captureCoordinator.state.isRecording && now - signal.sampledAt < 1.5 ? signal.level : 0
         if publishLevel, microphoneLevel != level { microphoneLevel = level }

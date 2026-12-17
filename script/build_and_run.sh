@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Capturely"
 BUNDLE_ID="com.italianseasoning.capturely"
-VERSION="${CAPTURELY_VERSION:-0.1.3}"
+VERSION="${CAPTURELY_VERSION:-0.1.4}"
 VERSION="${VERSION#v}"
 DIST_DIR="$ROOT/dist"
 DIST_APP_DIR="$DIST_DIR/$APP_NAME.app"
@@ -95,7 +95,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key>
   <string>$VERSION</string>
   <key>CFBundleVersion</key>
-  <string>${CAPTURELY_BUILD_NUMBER:-2026101201}</string>
+  <string>${CAPTURELY_BUILD_NUMBER:-2026121701}</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>LSMinimumSystemVersion</key>

@@ -165,7 +165,7 @@ import Testing
 }
 
 @Test func onboardingReplayGroupsUseFocusedOrder() {
-    #expect(OnboardingReplayGroup.allCases == [.length, .quality, .hotkey, .storage])
+    #expect(OnboardingReplayGroup.allCases == [.quality, .length, .hotkey, .storage])
     #expect(OnboardingReplayGroup.length.systemImage == "timer")
     #expect(OnboardingReplayGroup.quality.detail.contains("storage"))
     #expect(OnboardingReplayGroup.storage.rawValue == "Storage")

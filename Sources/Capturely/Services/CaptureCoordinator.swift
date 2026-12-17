@@ -201,9 +201,8 @@ final class CaptureCoordinator: NSObject, ObservableObject {
         let bookmarkBuffer = replayBookmarks
         await replaySegmentWriter.flushActiveSegmentForClip(minimumDurationSeconds: Self.minimumActiveSegmentFlushDurationSeconds)
         let requestedDurationSeconds = replayDurationSeconds ?? TimeInterval(preset.replayDurationSeconds)
-        let snapshotDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("Capturely-export-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: snapshotDirectory) }
-        let selectedSegments = try replaySegmentWriter.snapshotSegments(forReplayDuration: requestedDurationSeconds, to: snapshotDirectory)
+        let selectedSegments = await replaySegmentWriter.retainSegmentsForExport(duration: requestedDurationSeconds)
+        defer { replaySegmentWriter.releaseExportSegments(selectedSegments) }
         let telemetry = FrameBarPlugin.timeline(samples: telemetrySamples, segments: selectedSegments, duration: requestedDurationSeconds)
         let bookmarks = bookmarkBuffer.snapshot(segments: selectedSegments, duration: requestedDurationSeconds)
         guard !selectedSegments.isEmpty else {

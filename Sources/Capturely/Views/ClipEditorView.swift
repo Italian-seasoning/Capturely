@@ -120,7 +120,7 @@ struct ClipEditorView: View {
                 Spacer()
                 Button("Close") { dismiss() }.disabled(busy).buttonStyle(CyberButtonStyle(tone: .secondary))
             }
-            VideoPlayer(player: player).frame(height: 270)
+            PlayerView(player: player).frame(height: 270)
                 .overlay(alignment: .bottom) {
                     if showsTelemetry, let entry = telemetry.first(where: { playbackSeconds >= $0.seconds && playbackSeconds < $0.seconds + $0.duration }) {
                         Text(entry.reading.subtitle).font(CapType.caption).multilineTextAlignment(.center)
@@ -304,6 +304,19 @@ struct ClipEditorView: View {
 
     private func updatePreviewMix() {
         player.currentItem?.audioMix = ClipEditor.audioMix(tracks: tracks, gains: effectiveGains, range: start...end, fadeIn: fadeIn, fadeOut: fadeOut)
+    }
+}
+
+// SwiftUI's VideoPlayer aborts loading its AVKit overlay metadata (crash 2026-12-08); AVPlayerView avoids that overlay.
+struct PlayerView: NSViewRepresentable {
+    let player: AVPlayer
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.player = player
+        return view
+    }
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
     }
 }
 

@@ -82,7 +82,7 @@ private final class PresentationTestFileManager: FileManager, @unchecked Sendabl
             defer { health.cancel(); level.cancel() }
             let lookupsBeforeCallback = files.moviesLookupCount
 
-            backend.microphoneLevelDidUpdate()
+            backend.microphoneLevelDidUpdate(level: 0.9, sampledAt: ProcessInfo.processInfo.systemUptime)
 
             #expect(healthUpdates == 0)
             #expect(levelUpdates == 0)
